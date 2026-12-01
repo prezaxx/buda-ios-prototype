@@ -38,6 +38,7 @@ import ComposeApp
     @Published var sessionSyncMessage = ""
     private var sessionSyncing = false
     private var sessionSyncPending = false
+    private var sessionForcePending = false
     private var sessionSyncTask: Task<Void, Never>?
     private let sessionSyncVault = KeychainVault(account: "cloud-session-sync-v1")
     func sessionDidChange() {
@@ -46,14 +47,19 @@ import ComposeApp
         sessionSyncTask = Task { @MainActor in
             do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
             sessionSyncTask = nil
-            await synchronizeSession()
+            let force = sessionForcePending; sessionForcePending = false
+            await synchronizeSession(force: force)
         }
     }
-    private func synchronizeSession() async {
-        guard !sessionSyncing, let token = validToken else { return }
+    private func synchronizeSession(force: Bool = false) async {
+        if sessionSyncing {
+            if force { sessionSyncPending = true; sessionForcePending = true }
+            return
+        }
+        guard let token = validToken else { return }
         guard let raw = KeychainVault().read(), raw != "KEYCHAIN_UNAVAILABLE" else { return }
         let stamp = encode(Data(SHA256.hash(data: Data((token + raw).utf8))))
-        guard sessionSyncVault.read() != stamp else { return }
+        guard force || sessionSyncVault.read() != stamp else { return }
         sessionSyncing = true
         let attempt = generation
         defer {
@@ -69,12 +75,12 @@ import ComposeApp
             guard generation == attempt, validToken == token else { return }
             guard (keyResponse as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             let encrypted = try PushSessionExport.encrypt(session: raw, keyFile: key)
-            var request = URLRequest(url: URL(string: Self.origin + "/api/native/session")!)
+            var request = URLRequest(url: URL(string: Self.origin + "/api/native/session?verify=1")!)
             request.httpMethod = "POST"
             request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = encrypted; request.timeoutInterval = 25
-            let (_, response) = try await URLSession.shared.data(for: request)
+            request.httpBody = encrypted; request.timeoutInterval = 35
+            let (responseData, response) = try await URLSession.shared.data(for: request)
             guard generation == attempt, validToken == token else { return }
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
                 if (response as? HTTPURLResponse)?.statusCode == 409 {
@@ -83,8 +89,16 @@ import ComposeApp
                 }
                 throw URLError(.badServerResponse)
             }
-            _ = sessionSyncVault.write(value: stamp)
-            sessionSyncMessage = ""
+            struct Verification: Decodable { let checked: Int; let failed: Int; let pending: Int }
+            struct SyncResult: Decodable { let verification: Verification? }
+            let result = try JSONDecoder().decode(SyncResult.self, from: responseData)
+            if let verification = result.verification, verification.failed == 0 && verification.pending == 0 {
+                _ = sessionSyncVault.write(value: stamp)
+                sessionSyncMessage = ""
+            } else {
+                _ = sessionSyncVault.clear()
+                sessionSyncMessage = "Sesja wysłana, ale serwer nie potwierdził dostępu do wszystkich skrzynek. Nie eksportuj pliku ponownie."
+            }
             if KeychainVault().read() != raw { sessionDidChange() }
         } catch {
             if generation == attempt && !Task.isCancelled {
@@ -158,14 +172,14 @@ import ComposeApp
         authentication = session
         if !session.start() { busy = false; authentication = nil; message = "Nie udało się otworzyć logowania." }
     }
-    func refresh() async {
-        guard !busy else { return }
-        await synchronizeSession()
+    func refresh(forceSessionSync: Bool = false) async {
         guard !busy else { return }
         guard let token = validToken else { connected = false; return }
         busy = true
         let attempt = generation
         defer { if generation == attempt { busy = false } }
+        await synchronizeSession(force: forceSessionSync || !message.isEmpty)
+        guard generation == attempt, validToken == token else { return }
         do {
             var request = URLRequest(url: URL(string: Self.origin + "/api/native/history")!)
             request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
@@ -189,7 +203,7 @@ import ComposeApp
     }
     func disconnect() {
         let old = validToken
-        sessionSyncTask?.cancel(); sessionSyncTask = nil; sessionSyncPending = false
+        sessionSyncTask?.cancel(); sessionSyncTask = nil; sessionSyncPending = false; sessionForcePending = false
         _ = sessionSyncVault.clear(); sessionSyncMessage = ""
         generation = UUID(); authentication?.cancel(); authentication = nil
         _ = vault.clear(); clearHistory(); connected = false; busy = false; message = ""; lastCheck = nil
@@ -298,7 +312,7 @@ import ComposeApp
         }
         .searchable(text: $query, prompt: "Uczeń, przedmiot lub temat")
         .task { await service.refresh() }
-        .refreshable { await service.refresh() }
+        .refreshable { await service.refresh(forceSessionSync: true) }
         .onChange(of: route.batch) { value in batch = value; student = ""; category = ""; unreadOnly = false; query = "" }
         .onChange(of: phase) { value in if value == .active { Task { await service.refresh() } } }
     }
