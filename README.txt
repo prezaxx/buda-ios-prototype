@@ -1,3 +1,35 @@
+BUDA iOS 0.17.2 (build 23) - poprawka synchronizacji powiadomien
+
+Co zmieniono:
+- Reczne odswiezenie Powiadomien wymusza ponowne przeslanie sesji,
+  nawet jesli aplikacja uznawala ja wczesniej za zsynchronizowana.
+- Serwer sprawdza dostep do maksymalnie dwoch skrzynek od razu po przeslaniu.
+- Samo HTTP 200 nie oznacza juz, ze sesja wiadomosci dziala.
+- Blad dostepu znika dopiero po poprawnym odczycie skrzynki na serwerze.
+- Historia, zapisane zmiany i kolejka powiadomien pozostaja zachowane.
+
+Instalacja:
+Zainstaluj IPA przez AltStore jako aktualizacje istniejacej Budy.
+Nie usuwaj aplikacji ani dodatku Web Push. Nie eksportuj ponownie pliku sesji.
+Otworz Wiadomosci, a potem Powiadomienia i przeciagnij liste w dol.
+Sprawdzenie obu skrzynek moze zajac kilkadziesiat sekund.
+Jesli serwer nadal nie odczyta skrzynek, aplikacja pokaze komunikat weryfikacji;
+nie traktujemy samego wyslania sesji jako potwierdzenia naprawy konta.
+
+Wazne:
+Automatyczna synchronizacja dotyczy juz polaczonego konta powiadomien.
+Web Push nadal dostarcza banery; Buda otwiera ich historie i szczegoly.
+Logowanie wymagane przez eduVULCAN nadal wymaga dzialania uzytkownika.
+Nie zapisujemy ani nie wysylamy hasla eduVULCAN do serwera powiadomien.
+
+Weryfikacja:
+45 testow serwera PASS; wdrozony serwer 0.2.3.
+CI iOS: https://github.com/prezaxx/buda-ios-prototype/actions/runs/46631385967
+Kod aplikacji: fdb9807 (plus dokumentacja wydania).
+Test na rzeczywistym iPhonie i koncie eduVULCAN pozostaje do potwierdzenia.
+
+Poprzednie wydania (historyczne instrukcje eksportu nie dotycza 0.17.2):
+
 BUDA iOS 0.17.0 (build 21)
 IPA: Buda-iOS-0.17.0-unsigned.ipa — aktualizacja przez AltStore.
 
