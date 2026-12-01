@@ -35,6 +35,63 @@ import ComposeApp
     private let vault = KeychainVault(account: "cloud-history-token-v1")
     private var authentication: ASWebAuthenticationSession?
     private var generation = UUID()
+    @Published var sessionSyncMessage = ""
+    private var sessionSyncing = false
+    private var sessionSyncPending = false
+    private var sessionSyncTask: Task<Void, Never>?
+    private let sessionSyncVault = KeychainVault(account: "cloud-session-sync-v1")
+    func sessionDidChange() {
+        if sessionSyncing { sessionSyncPending = true; return }
+        sessionSyncTask?.cancel()
+        sessionSyncTask = Task { @MainActor in
+            do { try await Task.sleep(nanoseconds: 1_000_000_000) } catch { return }
+            sessionSyncTask = nil
+            await synchronizeSession()
+        }
+    }
+    private func synchronizeSession() async {
+        guard !sessionSyncing, let token = validToken else { return }
+        guard let raw = KeychainVault().read(), raw != "KEYCHAIN_UNAVAILABLE" else { return }
+        let stamp = encode(Data(SHA256.hash(data: Data((token + raw).utf8))))
+        guard sessionSyncVault.read() != stamp else { return }
+        sessionSyncing = true
+        let attempt = generation
+        defer {
+            sessionSyncing = false
+            if sessionSyncPending { sessionSyncPending = false; sessionDidChange() }
+        }
+        do {
+            var keyRequest = URLRequest(url: URL(string: Self.origin + "/api/native/session-key")!)
+            keyRequest.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            keyRequest.timeoutInterval = 20
+            keyRequest.cachePolicy = .reloadIgnoringLocalCacheData
+            let (key, keyResponse) = try await URLSession.shared.data(for: keyRequest)
+            guard generation == attempt, validToken == token else { return }
+            guard (keyResponse as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let encrypted = try PushSessionExport.encrypt(session: raw, keyFile: key)
+            var request = URLRequest(url: URL(string: Self.origin + "/api/native/session")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = encrypted; request.timeoutInterval = 25
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard generation == attempt, validToken == token else { return }
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else {
+                if (response as? HTTPURLResponse)?.statusCode == 409 {
+                    sessionSyncMessage = "Połączenie powiadomień dotyczy innej sesji dziennika. Sprawdź połączone konto w ustawieniach."
+                    return
+                }
+                throw URLError(.badServerResponse)
+            }
+            _ = sessionSyncVault.write(value: stamp)
+            sessionSyncMessage = ""
+            if KeychainVault().read() != raw { sessionDidChange() }
+        } catch {
+            if generation == attempt && !Task.isCancelled {
+                sessionSyncMessage = "Sesja zapisana na telefonie. Synchronizacja powiadomień zostanie ponowiona przy następnym otwarciu Budy."
+            }
+        }
+    }
     override init() {
         super.init()
         connected = validToken != nil
@@ -103,6 +160,8 @@ import ComposeApp
     }
     func refresh() async {
         guard !busy else { return }
+        await synchronizeSession()
+        guard !busy else { return }
         guard let token = validToken else { connected = false; return }
         busy = true
         let attempt = generation
@@ -130,6 +189,8 @@ import ComposeApp
     }
     func disconnect() {
         let old = validToken
+        sessionSyncTask?.cancel(); sessionSyncTask = nil; sessionSyncPending = false
+        _ = sessionSyncVault.clear(); sessionSyncMessage = ""
         generation = UUID(); authentication?.cancel(); authentication = nil
         _ = vault.clear(); clearHistory(); connected = false; busy = false; message = ""; lastCheck = nil
         if let old {
@@ -169,6 +230,7 @@ import ComposeApp
             }
             if service.busy { ProgressView("Odświeżanie…") }
             if !service.message.isEmpty { Text(service.message).font(.footnote).foregroundStyle(.orange) }
+            if !service.sessionSyncMessage.isEmpty { Text(service.sessionSyncMessage).font(.footnote).foregroundStyle(.orange) }
             if service.connected {
                 Section {
                     HStack {

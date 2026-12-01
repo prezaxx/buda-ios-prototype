@@ -66,7 +66,7 @@ struct EncryptedSessionDocument: FileDocument {
                 Link("Stary prywatny dodatek — wymaga ChatGPT", destination: legacySite)
             }
             Section("Zakres wersji próbnej") {
-                Text("Oceny, wiadomości, frekwencja, sprawdziany, zadania, uwagi, ogłoszenia i zmiany planu. Po odnowieniu dostępu do wiadomości zapisz nową sesję i wczytaj ją w dodatku.")
+                Text("Oceny, wiadomości, frekwencja, sprawdziany, zadania, uwagi, ogłoszenia i zmiany planu. Po odnowieniu dostępu Buda automatycznie aktualizuje sesję połączonych powiadomień.")
                 Text("Pierwsze pobranie ustala stan początkowy bez alertów o starych danych. Powiadomienie otwiera historię w dodatku. Sprawdź test również po zablokowaniu iPhone’a.")
             }
         }

@@ -97,7 +97,7 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
     ensureActive()
     val code=(e as? io.github.szpontium.api.prometheus.MessagesAccessException)?.code ?: e::class.simpleName.orEmpty()
     api?.close();api=null
-    mutable.value=mutable.value.copy(busy=false,loginRequired=code=="SSO_LOGIN_REQUIRED",error=if(code=="SSO_LOGIN_REQUIRED") "Sesja wiadomości wygasła lub wymaga ponownego logowania. Odnów dostęp poniżej. Oceny i zapisane dane pozostają dostępne. Po odnowieniu wyeksportuj nową sesję do dodatku powiadomień." else if(mutable.value.draft?.uncertain==true) "Wynik wysłania jest nieznany ($code). Sprawdź folder Wysłane przed kolejną próbą. Szkic zachowano; nie ponawiamy automatycznie." else "Nie udało się pobrać wiadomości. Kod: $code. Ponów pobieranie. Jeśli błąd wraca, podaj ten kod — nie zawiera danych logowania. Oceny pozostają dostępne.")
+    mutable.value=mutable.value.copy(busy=false,loginRequired=code=="SSO_LOGIN_REQUIRED",error=if(code=="SSO_LOGIN_REQUIRED") "Sesja wiadomości wygasła lub wymaga ponownego logowania. Odnów dostęp poniżej. Oceny i zapisane dane pozostają dostępne. Po odnowieniu Buda automatycznie zsynchronizuje sesję z połączonymi powiadomieniami." else if(mutable.value.draft?.uncertain==true) "Wynik wysłania jest nieznany ($code). Sprawdź folder Wysłane przed kolejną próbą. Szkic zachowano; nie ponawiamy automatycznie." else "Nie udało się pobrać wiadomości. Kod: $code. Ponów pobieranie. Jeśli błąd wraca, podaj ten kod — nie zawiera danych logowania. Oceny pozostają dostępne.")
    }
   }
  }
@@ -118,7 +118,7 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
     api?.close();api=candidate;fresh=null
     val cookies=candidate.sessionCookies().map(StoredCookie::from)
     onSessionUpdated(source,cookies);student=source.copy(cookies=cookies)
-    mutable.value=MailState(boxes=boxes,box=key,info="Dostęp odnowiony. Wyeksportuj nową sesję i wczytaj ją w dodatku powiadomień.")
+    mutable.value=MailState(boxes=boxes,box=key,info="Dostęp odnowiony. Buda zsynchronizuje sesję z połączonymi powiadomieniami.")
     loadInbox(key,false)
    } finally { fresh?.close();helper.close() }
   }

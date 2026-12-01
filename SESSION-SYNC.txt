@@ -1,0 +1,10 @@
+2026-12-01: Automatic message-session renewal (iOS 0.17.1 / server 0.2.2).
+After successful diary Keychain writes, linked iOS clients upload an encrypted
+session automatically. Foreground/history refresh retries after network failure;
+successful snapshots are deduplicated and logout invalidates pending callbacks.
+The server accepts only message cookies for existing pupils with matching diary
+private key + fingerprint, tenant and mailbox; the bearer history token alone
+cannot change sessions. No password is exported. History, baselines, queued
+notifications and enabled/disabled setting are preserved. No database migration.
+Initial diary setup still requires linking; provider-required interactive login
+is not bypassed. Existing linked installations need the new IPA once.
