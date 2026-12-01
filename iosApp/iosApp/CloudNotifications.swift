@@ -178,6 +178,12 @@ import ComposeApp
         busy = true
         let attempt = generation
         defer { if generation == attempt { busy = false } }
+        // A foreground refresh must not read stale history while a Keychain-triggered
+        // upload is still verifying the mailboxes.
+        while sessionSyncing {
+            do { try await Task.sleep(nanoseconds: 100_000_000) } catch { return }
+            guard generation == attempt, validToken == token else { return }
+        }
         await synchronizeSession(force: forceSessionSync || !message.isEmpty)
         guard generation == attempt, validToken == token else { return }
         do {
