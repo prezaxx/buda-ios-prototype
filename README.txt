@@ -24,8 +24,8 @@ Nie zapisujemy ani nie wysylamy hasla eduVULCAN do serwera powiadomien.
 
 Weryfikacja:
 45 testow serwera PASS; wdrozony serwer 0.2.3.
-CI iOS: https://github.com/prezaxx/buda-ios-prototype/actions/runs/46631385967
-Kod aplikacji: fdb9807 (plus dokumentacja wydania).
+CI iOS: https://github.com/prezaxx/buda-ios-prototype/actions/runs/46633118482
+Kod aplikacji: f7b0e09 (plus dokumentacja wydania).
 Test na rzeczywistym iPhonie i koncie eduVULCAN pozostaje do potwierdzenia.
 
 Poprzednie wydania (historyczne instrukcje eksportu nie dotycza 0.17.2):
