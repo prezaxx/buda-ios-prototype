@@ -25,6 +25,10 @@ import Foundation
   precondition(status.connection?.subscriptions == 0)
   precondition(status.connection?.scopes.first?.error == "login required")
   precondition(data.connection == nil)
+  precondition(cloudNeedsMessageLogin("MESSAGES_LOGIN_REQUIRED"))
+  precondition(cloudNeedsMessageLogin("Odnów dostęp do wiadomości w Budzie."))
+  precondition(!cloudNeedsMessageLogin("MESSAGES_CHECK_FAILED"))
+  precondition(!cloudNeedsMessageLogin(nil))
   print("CloudHistory: decoding, filters, unread state, chronological ordering and batch isolation passed.")
  }
 }

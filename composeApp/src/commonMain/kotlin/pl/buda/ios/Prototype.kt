@@ -29,16 +29,19 @@ class Prototype(private val scope:CoroutineScope,private val vault:SessionVault,
  private val mutable=MutableStateFlow(ScreenState())
  val state=mutable.asStateFlow()
  private var job:Job?=null
- val messages=MessagesController(scope,localData,loginMemory=loginMemory,onMailboxChosen={ source,key ->
+ val messages=MessagesController(scope,localData,loginMemory=loginMemory,credentialIdentities={ source -> mutable.value.students.filter { it.tenant==source.tenant && it.credential.deviceId==source.credential.deviceId }.map(::loginIdentity).toSet() },onMailboxChosen={ source,key ->
   mutable.value=mutable.value.copy(students=mutable.value.students.map {
    if(it.credential.deviceId==source.credential.deviceId && it.account==source.account) it.copy(mailboxKey=key) else it
   })
   save()
  },onSessionUpdated={ source,cookies ->
-  mutable.value=mutable.value.copy(students=mutable.value.students.map {
+  val updated=mutable.value.students.map {
    if(it.credential.deviceId==source.credential.deviceId && it.tenant==source.tenant) it.copy(cookies=cookies) else it
-  })
-  save()
+  }
+  if(updated!=mutable.value.students) {
+   mutable.value=mutable.value.copy(students=updated)
+   save()
+  }
  })
  init {
   try {

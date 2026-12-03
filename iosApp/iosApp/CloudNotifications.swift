@@ -103,6 +103,7 @@ import ComposeApp
             sessionSyncTask = nil
             let force = sessionForcePending; sessionForcePending = false
             await synchronizeSession(force: force)
+            await refresh()
         }
     }
     private func synchronizeSession(force: Bool = false) async {
@@ -157,7 +158,6 @@ import ComposeApp
             } else {
                 _ = sessionSyncVault.clear()
                 sessionSyncMessage = "Sesja przesłana, lecz skrzynka wymaga odnowienia. Buda użyje zapamiętanego logowania, jeśli je włączono; inaczej odnów dostęp w Wiadomościach."
-                requestSessionRecovery()
             }
             if KeychainVault().read() != raw { sessionDidChange() }
         } catch {
@@ -277,7 +277,7 @@ import ComposeApp
             let result = try JSONDecoder().decode(CloudHistory.self, from: data)
             entries = result.history; lastCheck = result.lastCheck; message = result.lastError ?? ""; connected = true
             connection = result.connection
-            if result.lastError?.localizedCaseInsensitiveContains("wiadomo") == true { requestSessionRecovery() }
+            if cloudNeedsMessageLogin(result.lastError) { requestSessionRecovery() }
             if sessionSyncMessage.isEmpty { retryCount = 0; retryTask?.cancel(); retryTask = nil }
             if let encoded = try? JSONEncoder().encode(result), let text = String(data: encoded, encoding: .utf8) {
                 if !cacheVault.write(value: text) { message = "Historia pobrana, ale zapis offline się nie udał." }

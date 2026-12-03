@@ -1,5 +1,6 @@
 package pl.buda.ios
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,6 +43,7 @@ import androidx.compose.ui.unit.dp
     if(state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     state.notice?.let { Text(it,style=MaterialTheme.typography.bodySmall,color=MaterialTheme.colorScheme.tertiary) }
     if(state.students.isEmpty()) {
+     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
      state.error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
      OutlinedTextField(email,{email=it},label={Text("E-mail eduVULCAN")},singleLine=true,enabled=!state.busy,keyboardOptions=KeyboardOptions(keyboardType=KeyboardType.Email),modifier=Modifier.fillMaxWidth())
      OutlinedTextField(password,{password=it},label={Text("Hasło")},singleLine=true,enabled=!state.busy,visualTransformation=PasswordVisualTransformation(),modifier=Modifier.fillMaxWidth())
@@ -49,6 +51,7 @@ import androidx.compose.ui.unit.dp
      Row { Checkbox(rememberLogin,{rememberLogin=it},enabled=!state.busy && state.remember);Text("Zapamiętaj hasło i odnawiaj dostęp",Modifier.padding(top=12.dp)) }
      Button(onClick={model.login(email,password,rememberLogin);password=""},enabled=!state.busy,modifier=Modifier.fillMaxWidth()) { Text("Zaloguj się") }
      Text("Nieoficjalny klient eduVULCAN. Zapis hasła jest dobrowolny. Hasło chroni pęk kluczy tego iPhone’a; nie trafia do serwera powiadomień. Wylogowanie usuwa je z Budy.",style=MaterialTheme.typography.bodySmall)
+     }
     } else if(state.selected==null) {
      Text("Wybierz ucznia",style=MaterialTheme.typography.titleLarge)
      LazyColumn(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {

@@ -64,7 +64,7 @@ internal fun resolveMailbox(boxes:List<Mailbox>,savedKey:String?,accountKey:Stri
  val expected=name(accountName)
  return if(expected.isBlank()) null else boxes.singleOrNull { name(it.name)==expected }?.key
 }
-class MessagesController(private val scope:CoroutineScope,private val local:LocalDataStore=LocalDataStore(MemoryVault()),private val onMailboxChosen:(Student,String)->Unit={ _,_ -> },private val onSessionUpdated:(Student,List<StoredCookie>)->Unit={ _,_ -> },val loginMemory:LoginMemory=LoginMemory(MemoryVault())) {
+class MessagesController(private val scope:CoroutineScope,private val local:LocalDataStore=LocalDataStore(MemoryVault()),private val onMailboxChosen:(Student,String)->Unit={ _,_ -> },private val onSessionUpdated:(Student,List<StoredCookie>)->Unit={ _,_ -> },val loginMemory:LoginMemory=LoginMemory(MemoryVault()),private val credentialIdentities:(Student)->Set<String> = {setOf(loginIdentity(it))}) {
  private val mutable=MutableStateFlow(MailState())
  val state=mutable.asStateFlow()
  private var student:Student?=null
@@ -131,7 +131,7 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
   if(email.isBlank() || password.isBlank()) { mutable.value=mutable.value.copy(error="Podaj e-mail i hasło konta eduVULCAN.");return }
   request {
    renewCredentials(source,email,password)
-   val saved=if(rememberLogin) loginMemory.save(email,password,setOf(loginIdentity(source))) else loginMemory.clear()
+   val saved=if(rememberLogin) loginMemory.save(email,password,credentialIdentities(source)) else loginMemory.clear()
    if(!saved) mutable.value=mutable.value.copy(info="Dostęp odnowiony, ale nie udało się zmienić zapamiętanego logowania.")
    mutable.value.box?.let { loadInbox(it,false) }
   }
