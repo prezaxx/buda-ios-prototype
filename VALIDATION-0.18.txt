@@ -1,0 +1,8 @@
+Buda iOS 0.18.0 / build 24 — 2026-12-03
+111 testów JVM PASS, w tym 8 testów zapamiętanego logowania i bezpiecznego ponowienia odczytu.
+Serwer Cloudflare 0.3.0: 55 testów PASS, w tym pierwsze połączenie, zgoda, izolacja kont i odnowienie tokenu.
+Swift: testy modelu historii, eksportu, nawigacji i historii serwera uruchamia workflow IPA.
+IPA: oczekiwanie na wynik GitHub Actions.
+Nie wykonano logowania na rzeczywistym koncie użytkownika ani testu banera na iPhonie.
+Automatyczne logowanie działa na odblokowanym telefonie przy uruchomionej Budzie.
+Hasło nie jest wysyłane do Cloudflare. Serwer używa sesji i nie może sam zalogować się ponownie hasłem.

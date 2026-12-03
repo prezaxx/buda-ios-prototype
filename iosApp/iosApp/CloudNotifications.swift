@@ -2,6 +2,7 @@ import SwiftUI
 import AuthenticationServices
 import CryptoKit
 import Security
+import Network
 import ComposeApp
 
 @MainActor final class CloudNotificationRoute: ObservableObject {
@@ -32,6 +33,59 @@ import ComposeApp
     @Published var message = ""
     @Published var connected = false
     @Published var lastCheck: String?
+    @Published var connection: CloudConnection?
+    @Published var needsPairingConsent = false
+    private let networkMonitor = NWPathMonitor()
+    private var retryTask: Task<Void, Never>?
+    private var retryCount = 0
+    private var wasOffline = false
+    var connectionSummary: String {
+        guard connected else { return "Połącz Budę z kontem powiadomień." }
+        guard let c = connection else { return "Sprawdzam połączenie z serwerem…" }
+        if !c.hasSession { return "Dziennik nie jest jeszcze połączony." }
+        if !c.enabled { return "Automatyczne sprawdzanie jest wstrzymane." }
+        if c.subscriptions == 0 { return "Brak aktywnego odbiorcy push. Włącz powiadomienia z ikony dodatku." }
+        return "Dziennik połączony • aktywne urządzenia: \(c.subscriptions)"
+    }
+    private func scheduleRetry() {
+        guard retryTask == nil, retryCount < 3, connected else { return }
+        let delay: UInt64 = [15, 45, 120][retryCount]
+        retryCount += 1
+        let attempt = generation
+        retryTask = Task { @MainActor in
+            do { try await Task.sleep(nanoseconds: delay * 1_000_000_000) } catch { return }
+            self.retryTask = nil
+            guard self.generation == attempt else { return }
+            await self.refresh(forceSessionSync: true)
+        }
+    }
+    private func requestSessionRecovery() {
+        NativeNavigation.shared.renewSession()
+    }
+    func setChecking(_ enabled: Bool) async {
+        guard !busy, let token = validToken else { return }
+        busy = true
+        let attempt = generation
+        do {
+            var request = URLRequest(url: URL(string: Self.origin + "/api/native/enabled")!)
+            request.httpMethod = "POST"
+            request.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONSerialization.data(withJSONObject: ["enabled": enabled])
+            request.timeoutInterval = 20
+            let (_, response) = try await URLSession.shared.data(for: request)
+            guard generation == attempt else { return }
+            if (response as? HTTPURLResponse)?.statusCode == 403 {
+                needsPairingConsent = true
+                message = "Połącz ponownie i zezwól Budzie na zarządzanie sprawdzaniem."
+                busy = false; return
+            } else if (response as? HTTPURLResponse)?.statusCode != 200 { throw URLError(.badServerResponse) }
+            busy = false
+            await refresh()
+        } catch {
+            if generation == attempt { busy = false; message = "Nie udało się zmienić sprawdzania. Ponów po odzyskaniu internetu." }
+        }
+    }
     private let vault = KeychainVault(account: "cloud-history-token-v1")
     private var authentication: ASWebAuthenticationSession?
     private var generation = UUID()
@@ -84,7 +138,12 @@ import ComposeApp
             guard generation == attempt, validToken == token else { return }
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
                 if (response as? HTTPURLResponse)?.statusCode == 409 {
-                    sessionSyncMessage = "Połączenie powiadomień dotyczy innej sesji dziennika. Sprawdź połączone konto w ustawieniach."
+                    struct ServerError: Decodable { let error: String }
+                    let code = (try? JSONDecoder().decode(ServerError.self, from: responseData))?.error
+                    needsPairingConsent = code == "SESSION_LINK_REQUIRED" || code == "SESSION_NOT_LINKED"
+                    sessionSyncMessage = needsPairingConsent
+                        ? "Połącz ponownie i potwierdź zgodę na automatyczne połączenie dziennika. Plik nie jest potrzebny."
+                        : "To konto powiadomień ma inny dziennik. Połącz właściwe konto; nie zastąpimy jego danych automatycznie."
                     return
                 }
                 throw URLError(.badServerResponse)
@@ -94,21 +153,37 @@ import ComposeApp
             let result = try JSONDecoder().decode(SyncResult.self, from: responseData)
             if let verification = result.verification, verification.failed == 0 && verification.pending == 0 {
                 _ = sessionSyncVault.write(value: stamp)
-                sessionSyncMessage = ""
+                sessionSyncMessage = ""; needsPairingConsent = false
             } else {
                 _ = sessionSyncVault.clear()
-                sessionSyncMessage = "Sesja wysłana, ale serwer nie potwierdził dostępu do wszystkich skrzynek. Nie eksportuj pliku ponownie."
+                sessionSyncMessage = "Sesja przesłana, lecz skrzynka wymaga odnowienia. Buda użyje zapamiętanego logowania, jeśli je włączono; inaczej odnów dostęp w Wiadomościach."
+                requestSessionRecovery()
             }
             if KeychainVault().read() != raw { sessionDidChange() }
         } catch {
             if generation == attempt && !Task.isCancelled {
-                sessionSyncMessage = "Sesja zapisana na telefonie. Synchronizacja powiadomień zostanie ponowiona przy następnym otwarciu Budy."
+                sessionSyncMessage = "Sesja zapisana na telefonie. Ponowię synchronizację po odzyskaniu połączenia."
+                scheduleRetry()
             }
         }
     }
     override init() {
         super.init()
         connected = validToken != nil
+        networkMonitor.pathUpdateHandler = { [weak self] path in
+            let online = path.status == .satisfied
+            Task { @MainActor in
+                guard let self else { return }
+                if !online { self.wasOffline = true }
+                else if self.wasOffline {
+                    self.wasOffline = false; self.retryCount = 0
+                    self.retryTask?.cancel(); self.retryTask = nil
+                    await self.refresh(forceSessionSync: true)
+                }
+            }
+        }
+        networkMonitor.start(queue: DispatchQueue(label: "buda.connection"))
+
         if connected {
             if let raw = readsVault.read(), let state = try? JSONDecoder().decode(CloudReadState.self, from: Data(raw.utf8)) { readIDs = state.ids }
             if let raw = cacheVault.read(), let state = try? JSONDecoder().decode(CloudHistory.self, from: Data(raw.utf8)) { entries = state.history; lastCheck = state.lastCheck }
@@ -136,7 +211,7 @@ import ComposeApp
         let verifier = random(), state = random()
         guard !verifier.isEmpty, !state.isEmpty else { message = "Nie udało się rozpocząć połączenia."; return }
         let challenge = encode(Data(SHA256.hash(data: Data(verifier.utf8))))
-        let url = URL(string: Self.origin + "/?native=1&challenge=" + challenge + "&state=" + state)!
+        let url = URL(string: Self.origin + "/?native=1&setup=1&challenge=" + challenge + "&state=" + state)!
         busy = true; message = ""
         let attempt = generation
         let session = ASWebAuthenticationSession(url: url, callbackURLScheme: "budadiary") { [weak self] url, error in
@@ -161,6 +236,8 @@ import ComposeApp
                     let grant = try JSONDecoder().decode(Grant.self, from: data)
                     guard grant.token.count == 43, self.vault.write(value: grant.token) else { throw URLError(.cannotWriteToFile) }
                     self.clearHistory(); self.connected = true; self.busy = false
+                    self.needsPairingConsent = false; self.retryCount = 0
+                    _ = self.sessionSyncVault.clear()
                     await self.refresh()
                 } catch {
                     self.busy = false; self.message = "Nie udało się połączyć historii. Spróbuj ponownie po odblokowaniu iPhone’a."
@@ -199,16 +276,20 @@ import ComposeApp
             guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
             let result = try JSONDecoder().decode(CloudHistory.self, from: data)
             entries = result.history; lastCheck = result.lastCheck; message = result.lastError ?? ""; connected = true
+            connection = result.connection
+            if result.lastError?.localizedCaseInsensitiveContains("wiadomo") == true { requestSessionRecovery() }
+            if sessionSyncMessage.isEmpty { retryCount = 0; retryTask?.cancel(); retryTask = nil }
             if let encoded = try? JSONEncoder().encode(result), let text = String(data: encoded, encoding: .utf8) {
                 if !cacheVault.write(value: text) { message = "Historia pobrana, ale zapis offline się nie udał." }
             }
             updateBadge()
         } catch {
-            if generation == attempt { message = "Nie udało się odświeżyć historii. Sprawdź połączenie i spróbuj ponownie." }
+            if generation == attempt && !Task.isCancelled { message = "Nie udało się odświeżyć historii. Ponowię połączenie automatycznie."; scheduleRetry() }
         }
     }
     func disconnect() {
         let old = validToken
+        retryTask?.cancel(); retryTask = nil; retryCount = 0; connection = nil; needsPairingConsent = false
         sessionSyncTask?.cancel(); sessionSyncTask = nil; sessionSyncPending = false; sessionForcePending = false
         _ = sessionSyncVault.clear(); sessionSyncMessage = ""
         generation = UUID(); authentication?.cancel(); authentication = nil
@@ -244,7 +325,7 @@ import ComposeApp
             if !service.connected {
                 Section {
                     Label("Połącz powiadomienia", systemImage: "bell.badge.fill").font(.headline)
-                    Button("Połącz historię z Budą") { service.pair() }.disabled(service.busy)
+                    Button("Połącz z Budą — bez plików") { service.pair() }.disabled(service.busy)
                     Text("Użyj istniejącego klucza dostępu (Face ID) dodatku powiadomień. To nie jest plik JSON.").font(.footnote)
                 }
             }
@@ -257,6 +338,13 @@ import ComposeApp
                         Label("\(service.unreadCount) nowych", systemImage: "bell.badge").foregroundStyle(.indigo)
                         Spacer()
                         Button("Przeczytane") { service.markRead(filtered) }.disabled(filtered.isEmpty)
+                    }
+                    Text(service.connectionSummary).font(.footnote)
+                    if service.needsPairingConsent { Button("Potwierdź połączenie dziennika") { service.pair() }.disabled(service.busy) }
+                    if let c = service.connection, c.hasSession {
+                        Button(c.enabled ? "Wstrzymaj sprawdzanie" : "Włącz automatyczne sprawdzanie") {
+                            Task { await service.setChecking(!c.enabled) }
+                        }.disabled(service.busy)
                     }
                     if let at = service.lastCheck { Text("Odczyt dziennika: " + cloudDate(at)).font(.caption).foregroundStyle(.secondary) }
                     if batch != nil { Button("Pokaż wszystkie powiadomienia") { batch = nil; route.batch = nil } }

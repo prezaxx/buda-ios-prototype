@@ -64,7 +64,7 @@ enum BudaBuild {
                 Button("Odśwież diagnostykę") { copied = false; service.refreshDiagnostics() }
             }
             Section("Dane i prywatność") {
-                Text("Hasło nie jest zapisywane. Zapamiętana sesja oraz lokalne dane są przechowywane w pęku kluczy tego iPhone’a. Opcjonalny dodatek Web Push otrzymuje sesję tylko po świadomym eksporcie i wczytaniu zaszyfrowanego pliku.")
+                Text("Zapamiętanie hasła jest dobrowolne. Hasło, sesję i lokalne dane chroni pęk kluczy tego iPhone’a. Po wyrażeniu zgody zaszyfrowana sesja synchronizuje się z serwerem powiadomień bez plików. Hasło nie jest przekazywane do Cloudflare.")
                 Text("Historia ocen obejmuje ostatnie 100 wykrytych zmian. Oznaczenie przeczytania działa lokalnie. Wylogowanie usuwa zapisane dane aplikacji.")
                 Text("Offline dostępne są tylko wcześniej zapisane dane. Połączenie ze szkołą jest potrzebne do pobrania nowych wpisów.")
             }

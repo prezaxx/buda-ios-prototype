@@ -1,3 +1,43 @@
+BUDA iOS 0.18.0 (build 24) — logowanie i połączenie bez plików
+
+Nowe:
+- Dobrowolne zapamiętanie e-maila i hasła wyłącznie w Keychain iPhone’a.
+- Osobny schowek hasła: nie jest częścią eksportu, sesji Cloudflare ani danych offline.
+- Automatyczne odnawianie dostępu do wiadomości i jawnie wygasłej sesji API.
+- Weryfikacja ucznia/skrzynki, pojedyncze ponowienie odczytu, bez ponawiania wysyłania.
+- Maksymalnie jedna automatyczna próba logowania na 10 minut; błędne hasło,
+  CAPTCHA lub wymagana zgoda blokują dalsze próby do ręcznej aktualizacji danych.
+- Połączenie z serwerem bez wyboru kluczy, eksportowania i importowania plików.
+- Świadoma zgoda kluczem dostępu na pierwsze połączenie dziennika i sterowanie
+  sprawdzaniem. Dawne uprawnienia historii nie są rozszerzane bez zgody.
+- Aktywnie używane połączenie z Cloudflare odnawia ważność (90 dni nieaktywności).
+- Ponawianie synchronizacji po odzyskaniu sieci i trzy ograniczone próby po błędzie.
+- Stan sesji, liczba odbiorców push oraz wstrzymywanie/wznawianie w Budzie.
+
+Po aktualizacji przez AltStore (nie usuwaj istniejącej Budy):
+1. Wiadomości → Włącz automatyczne odnawianie dostępu.
+   Podaj dane konta i zaznacz zapamiętanie logowania; zapis nastąpi po weryfikacji.
+2. Powiadomienia → Ustawienia → Połączenie powiadomień.
+   Jeżeli konto nie jest połączone albo potrzebujesz nowych uprawnień, wybierz
+   Połącz z Budą, użyj istniejącego klucza dostępu i zaznacz zgodę na dziennik.
+3. Dla nowego iPhone’a nadal trzeba jednorazowo dodać Web Push do ekranu
+   początkowego i nadać zgodę na banery. Dotychczasowego dodatku nie usuwaj.
+
+Ograniczenia:
+Hasło pozostaje na telefonie, więc ponowne logowanie wymaga uruchomionej Budy
+i odblokowanego iPhone’a. Serwer sprawdza samodzielnie tylko ważną sesję.
+To nadal Web Push, nie natywne APNs. CAPTCHA, zmiana hasła lub nowa zgoda
+eduVULCAN mogą wymagać działania użytkownika. Nie gwarantujemy pracy zawsze.
+Częstotliwość serwera bez zmian: pełny cykl 2 uczniów około 50 minut.
+Wylogowanie usuwa lokalne hasło i dane, ale nie unieważnia sesji serwera;
+tę usuwa Odłącz dziennik w dodatku. Dane szkoły wymagają testu na iPhonie.
+
+Weryfikacja wydania: patrz VALIDATION-0.18.txt.
+Serwer wymagany do nowych opcji: buda-push-public 0.3.0.
+
+ARCHIWUM — poniższe instrukcje opisują poprzednie wersje:
+======================================================
+
 BUDA iOS 0.17.2 (build 23) - poprawka synchronizacji powiadomien
 
 Co zmieniono:

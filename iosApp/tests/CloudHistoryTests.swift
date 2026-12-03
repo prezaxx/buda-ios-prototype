@@ -18,6 +18,13 @@ import Foundation
   precondition(read.ids == ["a"])
   let roundTrip = try JSONDecoder().decode(CloudHistory.self, from: JSONEncoder().encode(data))
   precondition(roundTrip.history[0].before?.details == "4")
+  let statusJSON = #"{"history":[],"lastCheck":null,"lastError":null,"connection":{"enabled":false,"hasSession":true,"subscriptions":0,"nextCheck":0,"scopes":[{"category":"messages","at":"2026-12-03T12:00:00Z","error":"login required"}]}}"#
+  let status = try JSONDecoder().decode(CloudHistory.self, from: Data(statusJSON.utf8))
+  precondition(status.connection?.enabled == false)
+  precondition(status.connection?.hasSession == true)
+  precondition(status.connection?.subscriptions == 0)
+  precondition(status.connection?.scopes.first?.error == "login required")
+  precondition(data.connection == nil)
   print("CloudHistory: decoding, filters, unread state, chronological ordering and batch isolation passed.")
  }
 }

@@ -64,7 +64,7 @@ internal fun resolveMailbox(boxes:List<Mailbox>,savedKey:String?,accountKey:Stri
  val expected=name(accountName)
  return if(expected.isBlank()) null else boxes.singleOrNull { name(it.name)==expected }?.key
 }
-class MessagesController(private val scope:CoroutineScope,private val local:LocalDataStore=LocalDataStore(MemoryVault()),private val onMailboxChosen:(Student,String)->Unit={ _,_ -> },private val onSessionUpdated:(Student,List<StoredCookie>)->Unit={ _,_ -> }) {
+class MessagesController(private val scope:CoroutineScope,private val local:LocalDataStore=LocalDataStore(MemoryVault()),private val onMailboxChosen:(Student,String)->Unit={ _,_ -> },private val onSessionUpdated:(Student,List<StoredCookie>)->Unit={ _,_ -> },val loginMemory:LoginMemory=LoginMemory(MemoryVault())) {
  private val mutable=MutableStateFlow(MailState())
  val state=mutable.asStateFlow()
  private var student:Student?=null
@@ -82,11 +82,15 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
   check(s.tenant!=null && s.cookies.isNotEmpty()) { "MissingMessagesSession" }
   return PrometheusMessagesApi(tenant=s.tenant,initialCookies=s.cookies.map { it.restore() }).also { api=it }
  }
- private fun request(action:suspend CoroutineScope.()->Unit) {
+ private fun request(retryRead:Boolean=false,action:suspend CoroutineScope.()->Unit) {
   cancel();mutable.value=mutable.value.copy(busy=true,error=null)
   job=scope.launch {
    try {
-    action();ensureActive()
+    withMessageRenewal(retryRead,action={action()},renew={
+     val source=student
+     if(source==null) false else loginMemory.automatic(loginIdentity(source)) { email,password -> renewCredentials(source,email,password);true } ?: false
+    })
+    ensureActive()
     val source=student
     val cookies=api?.sessionCookies()?.map(StoredCookie::from)
     if(source!=null && !cookies.isNullOrEmpty()) { onSessionUpdated(source,cookies);student=source.copy(cookies=cookies) }
@@ -97,30 +101,46 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
     ensureActive()
     val code=(e as? io.github.szpontium.api.prometheus.MessagesAccessException)?.code ?: e::class.simpleName.orEmpty()
     api?.close();api=null
-    mutable.value=mutable.value.copy(busy=false,loginRequired=code=="SSO_LOGIN_REQUIRED",error=if(code=="SSO_LOGIN_REQUIRED") "Sesja wiadomości wygasła lub wymaga ponownego logowania. Odnów dostęp poniżej. Oceny i zapisane dane pozostają dostępne. Po odnowieniu Buda automatycznie zsynchronizuje sesję z połączonymi powiadomieniami." else if(mutable.value.draft?.uncertain==true) "Wynik wysłania jest nieznany ($code). Sprawdź folder Wysłane przed kolejną próbą. Szkic zachowano; nie ponawiamy automatycznie." else "Nie udało się pobrać wiadomości. Kod: $code. Ponów pobieranie. Jeśli błąd wraca, podaj ten kod — nie zawiera danych logowania. Oceny pozostają dostępne.")
+    mutable.value=mutable.value.copy(busy=false,loginRequired=messageNeedsLogin(code) || e.message=="Invalid credentials" || e is io.github.szpontium.api.prometheus.PrometheusConsentException,error=if(messageNeedsLogin(code)) "Sesja wiadomości wygasła lub wymaga ponownego logowania. Odnów dostęp poniżej. Oceny i zapisane dane pozostają dostępne. Po odnowieniu Buda automatycznie zsynchronizuje sesję z połączonymi powiadomieniami." else if(mutable.value.draft?.uncertain==true) "Wynik wysłania jest nieznany ($code). Sprawdź folder Wysłane przed kolejną próbą. Szkic zachowano; nie ponawiamy automatycznie." else "Nie udało się pobrać wiadomości. Kod: $code. Ponów pobieranie. Jeśli błąd wraca, podaj ten kod — nie zawiera danych logowania. Oceny pozostają dostępne.")
    }
   }
  }
- fun renewSession(email:String,password:String) {
+ fun savedEmail()=student?.let { loginMemory.email(loginIdentity(it)) }.orEmpty()
+ fun hasSavedLogin()=student?.let { loginMemory.has(loginIdentity(it)) }==true
+ fun forgetLogin() { if(!loginMemory.clear()) mutable.value=mutable.value.copy(error="Nie udało się usunąć zapamiętanego logowania.") }
+ private suspend fun renewCredentials(source:Student,email:String,password:String) {
+  val helper=io.github.szpontium.api.prometheus.PrometheusLoginHelper(autoAcceptConsent=false)
+  var fresh:PrometheusMessagesApi?=null
+  try {
+   val result=helper.login(email.trim(),password,deviceModel="iPhone")
+   val candidate=PrometheusMessagesApi(tenant=source.tenant ?: error("MissingTenant"),initialCookies=result.cookies)
+   fresh=candidate
+   val boxes=parseMailboxes(candidate.readPayload("Skrzynki"))
+   val key=resolveMailbox(boxes,source.mailboxKey,source.account.messageBox?.globalKey,source.account.messageBox?.name)
+     ?: error("AccountMailboxMismatch")
+   currentCoroutineContext().ensureActive()
+   check(student?.let(::loginIdentity)==loginIdentity(source)) { "AccountIdentityMismatch" }
+   api?.close();api=candidate;fresh=null
+   val cookies=candidate.sessionCookies().map(StoredCookie::from)
+   onSessionUpdated(source,cookies);student=source.copy(cookies=cookies)
+   mutable.value=mutable.value.copy(boxes=boxes,box=key,loginRequired=false,error=null,info="Dostęp odnowiony. Sesja powiadomień synchronizuje się automatycznie.")
+  } finally { fresh?.close();helper.close() }
+ }
+ fun renewSession(email:String,password:String,rememberLogin:Boolean=false) {
   val source=student ?: return
   if(email.isBlank() || password.isBlank()) { mutable.value=mutable.value.copy(error="Podaj e-mail i hasło konta eduVULCAN.");return }
   request {
-   val helper=io.github.szpontium.api.prometheus.PrometheusLoginHelper(autoAcceptConsent=false)
-   var fresh:PrometheusMessagesApi?=null
-   try {
-    val result=helper.login(email.trim(),password,deviceModel="iPhone")
-    val candidate=PrometheusMessagesApi(tenant=source.tenant ?: error("MissingTenant"),initialCookies=result.cookies)
-    fresh=candidate
-    val boxes=parseMailboxes(candidate.readPayload("Skrzynki"))
-    val key=resolveMailbox(boxes,source.mailboxKey,source.account.messageBox?.globalKey,source.account.messageBox?.name)
-      ?: error("AccountMailboxMismatch")
-    ensureActive()
-    api?.close();api=candidate;fresh=null
-    val cookies=candidate.sessionCookies().map(StoredCookie::from)
-    onSessionUpdated(source,cookies);student=source.copy(cookies=cookies)
-    mutable.value=MailState(boxes=boxes,box=key,info="Dostęp odnowiony. Buda zsynchronizuje sesję z połączonymi powiadomieniami.")
-    loadInbox(key,false)
-   } finally { fresh?.close();helper.close() }
+   renewCredentials(source,email,password)
+   val saved=if(rememberLogin) loginMemory.save(email,password,setOf(loginIdentity(source))) else loginMemory.clear()
+   if(!saved) mutable.value=mutable.value.copy(info="Dostęp odnowiony, ale nie udało się zmienić zapamiętanego logowania.")
+   mutable.value.box?.let { loadInbox(it,false) }
+  }
+ }
+ fun renewSavedSession(source:Student) {
+  if(mutable.value.busy || student?.let(::loginIdentity)!=loginIdentity(source))return
+  request {
+   val renewed=loginMemory.automatic(loginIdentity(source)) { email,password -> renewCredentials(source,email,password);true } ?: false
+   if(!renewed)mutable.value=mutable.value.copy(info="Jeśli sesja wygasła, odnów dostęp i zaznacz zapamiętanie logowania. Próby automatyczne są ograniczone do jednej na 10 minut.")
   }
  }
  fun refresh() {
@@ -130,7 +150,7 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
   }
   val box=mutable.value.box
   if(box!=null) { inbox(box,false);return }
-  request {
+  request(retryRead=true) {
    val boxes=parseMailboxes(client().readPayload("Skrzynki"))
    ensureActive()
    val key=resolveMailbox(boxes,s.mailboxKey,s.account.messageBox?.globalKey,s.account.messageBox?.name)
@@ -153,7 +173,7 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
  fun chooseAnother() { cancel();mutable.value=mutable.value.copy(composing=false,draft=null,recipients=emptyList(),box=null,items=emptyList(),detail=null,more=false,error=null) }
  fun backToInbox() { cancel();mutable.value=mutable.value.copy(detail=null,error=null) }
  fun more() { if(!mutable.value.busy && mutable.value.more) mutable.value.box?.let { inbox(it,true) } }
- private fun inbox(box:String,append:Boolean) { request { loadInbox(box,append) } }
+ private fun inbox(box:String,append:Boolean) { request(retryRead=true) { loadInbox(box,append) } }
  private suspend fun loadInbox(box:String,append:Boolean) {
   val before=mutable.value
   val cursor=if(append) before.items.lastOrNull()?.id ?: return else 0
@@ -218,3 +238,12 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
  }
 
 }
+internal suspend fun <T> withMessageRenewal(retryRead:Boolean,action:suspend()->T,renew:suspend()->Boolean):T {
+ try { return action() }
+ catch(e:io.github.szpontium.api.prometheus.MessagesAccessException) {
+  if(!retryRead || !messageNeedsLogin(e.code) || !renew())throw e
+  return action()
+ }
+}
+
+internal fun messageNeedsLogin(code:String)=code=="SSO_LOGIN_REQUIRED" || Regex("API_[A-Za-z]+_HTTP_401").matches(code)

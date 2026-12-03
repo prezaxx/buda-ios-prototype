@@ -5,7 +5,7 @@ import ComposeApp
 struct ComposeView: UIViewControllerRepresentable {
     var appearance: String = "system"
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController(vault: KeychainVault(), notifications: NativeNotificationControls(), dataVault: KeychainVault(account: "offline-and-drafts-v1"), notificationController: {
+        MainViewControllerKt.MainViewController(vault: KeychainVault(), notifications: NativeNotificationControls(), dataVault: KeychainVault(account: "offline-and-drafts-v1"), loginVault: KeychainVault(account: "diary-login-v1"), notificationController: {
             UIHostingController(rootView: NavigationStack { CloudNotificationView(batch: CloudNotificationRoute.shared.batch) })
         })
     }
