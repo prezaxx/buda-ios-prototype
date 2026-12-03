@@ -32,7 +32,9 @@ Częstotliwość serwera bez zmian: pełny cykl 2 uczniów około 50 minut.
 Wylogowanie usuwa lokalne hasło i dane, ale nie unieważnia sesji serwera;
 tę usuwa Odłącz dziennik w dodatku. Dane szkoły wymagają testu na iPhonie.
 
-Weryfikacja wydania: patrz VALIDATION-0.18.txt.
+Weryfikacja wydania: 111 testów JVM + 55 serwera PASS; testy Swift i kompilacja IPA PASS.
+CI: https://github.com/prezaxx/buda-ios-prototype/actions/runs/47087760796
+Szczegóły: VALIDATION-0.18.txt.
 Serwer wymagany do nowych opcji: buda-push-public 0.3.0.
 
 ARCHIWUM — poniższe instrukcje opisują poprzednie wersje:
