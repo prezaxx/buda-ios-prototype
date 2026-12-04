@@ -1,0 +1,13 @@
+Buda iOS 0.18.0 / build 24 — 2026-12-03
+111 testów JVM PASS, w tym 8 testów zapamiętanego logowania i bezpiecznego ponowienia odczytu.
+Serwer Cloudflare 0.3.0: 55 testów PASS; migracja 0004 zastosowana; /health potwierdza 0.3.0.
+Swift: testy historii, RSA-OAEP/AES-GCM i minimalizacji sesji, nawigacji, historii serwera oraz rozpoznawania błędu sesji PASS.
+macOS / Xcode 26.3: kompilacja Release arm64 oraz pakowanie IPA PASS.
+GitHub Actions: https://github.com/prezaxx/buda-ios-prototype/actions/runs/47087760796
+Kod aplikacji: e3de789ae07c906138de7ec03ddf0fee743954a8
+IPA: Buda-iOS-0.18.0-unsigned.ipa
+Rozmiar: 15354568 bajtów. ZIP CRC PASS; Info.plist: 0.18.0 (24), pl.buda.ios.prototype.
+SHA256: 1621da974c34840e88bec32b12c791ce7ab2439b577ec34bd59339ae09a3ff16
+Nie wykonano logowania na rzeczywistym koncie użytkownika ani testu banera na iPhonie.
+Automatyczne logowanie działa na odblokowanym telefonie przy uruchomionej Budzie.
+Hasło nie jest wysyłane do Cloudflare. Serwer używa sesji i nie może sam zalogować się ponownie hasłem.

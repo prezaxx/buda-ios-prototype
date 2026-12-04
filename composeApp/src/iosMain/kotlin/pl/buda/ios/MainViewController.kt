@@ -6,9 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.UIKit.UIViewController
 @OptIn(ExperimentalForeignApi::class)
-fun MainViewController(vault:SessionVault,notifications:NotificationControls,dataVault:SessionVault,notificationController:()->UIViewController) =
+fun MainViewController(vault:SessionVault,notifications:NotificationControls,dataVault:SessionVault,loginVault:SessionVault,notificationController:()->UIViewController) =
  ComposeUIViewController {
-  BudaApp(vault,notifications,dataVault,notificationPane={
+  BudaApp(vault,notifications,dataVault,loginVault=loginVault,notificationPane={
    UIKitViewController(factory=notificationController,modifier=Modifier.fillMaxSize())
   })
  }

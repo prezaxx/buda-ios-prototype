@@ -26,11 +26,17 @@ final class KeychainVault: NSObject, SessionVault {
         let attrs: [String: Any] = [kSecValueData as String: data,
           kSecAttrAccessible as String: (account == "diary-session-v1" || account == "grade-baseline-v1") && UserDefaults.standard.bool(forKey: "gradeChecksEnabled") ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
         let status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
-        if status == errSecSuccess { return true }
+        if status == errSecSuccess { didSave(); return true }
         guard status == errSecItemNotFound else { return false }
         var q = query
         attrs.forEach { q[$0.key] = $0.value }
-        return SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+        let saved = SecItemAdd(q as CFDictionary, nil) == errSecSuccess
+        if saved { didSave() }
+        return saved
+    }
+    private func didSave() {
+        guard account == "diary-session-v1" else { return }
+        Task { @MainActor in CloudNotifications.shared.sessionDidChange() }
     }
     func setBackgroundAccess(_ enabled: Bool) -> Bool {
         let access = enabled ? kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly : kSecAttrAccessibleWhenUnlockedThisDeviceOnly

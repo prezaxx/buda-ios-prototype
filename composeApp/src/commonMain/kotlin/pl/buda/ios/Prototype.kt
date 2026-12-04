@@ -22,22 +22,26 @@ data class ScreenState(
  val section:Section=Section.HOME,val rows:List<DiaryRow> = emptyList(),
  val cachedAt:String?=null,val dashboard:DashboardData?=null,val from:String="",val to:String="",val remember:Boolean=true,val notice:String?=null
 )
-class Prototype(private val scope:CoroutineScope,private val vault:SessionVault,private val notifications:NotificationControls=NoNotificationControls,dataVault:SessionVault=MemoryVault()) {
+class Prototype(private val scope:CoroutineScope,private val vault:SessionVault,private val notifications:NotificationControls=NoNotificationControls,dataVault:SessionVault=MemoryVault(),loginVault:SessionVault=MemoryVault()) {
+ val loginMemory=LoginMemory(loginVault)
  val localData=LocalDataStore(dataVault)
  private val client=HttpClient { install(HttpTimeout) { requestTimeoutMillis=45000 } }
  private val mutable=MutableStateFlow(ScreenState())
  val state=mutable.asStateFlow()
  private var job:Job?=null
- val messages=MessagesController(scope,localData,onMailboxChosen={ source,key ->
+ val messages=MessagesController(scope,localData,loginMemory=loginMemory,credentialIdentities={ source -> mutable.value.students.filter { it.tenant==source.tenant && it.credential.deviceId==source.credential.deviceId }.map(::loginIdentity).toSet() },onMailboxChosen={ source,key ->
   mutable.value=mutable.value.copy(students=mutable.value.students.map {
    if(it.credential.deviceId==source.credential.deviceId && it.account==source.account) it.copy(mailboxKey=key) else it
   })
   save()
  },onSessionUpdated={ source,cookies ->
-  mutable.value=mutable.value.copy(students=mutable.value.students.map {
-   if(it.credential.deviceId==source.credential.deviceId && it.account==source.account) it.copy(cookies=cookies) else it
-  })
-  save()
+  val updated=mutable.value.students.map {
+   if(it.credential.deviceId==source.credential.deviceId && it.tenant==source.tenant) it.copy(cookies=cookies) else it
+  }
+  if(updated!=mutable.value.students) {
+   mutable.value=mutable.value.copy(students=updated)
+   save()
+  }
  })
  init {
   try {
@@ -51,6 +55,7 @@ class Prototype(private val scope:CoroutineScope,private val vault:SessionVault,
  }
  fun remember(enabled:Boolean) {
   if(!enabled && !localData.clear()) { mutable.value=mutable.value.copy(notice="Nie udało się usunąć kopii offline i szkiców. Spróbuj ponownie.");return }
+  if(!enabled && !loginMemory.clear()) { mutable.value=mutable.value.copy(notice="Nie udało się usunąć zapamiętanego hasła.");return }
   localData.persistent=enabled
   if(!enabled) notifications.clear()
   if(!enabled && !vault.clear()) { mutable.value=mutable.value.copy(notice="Nie udało się usunąć sesji z pęku kluczy.");return }
@@ -63,7 +68,7 @@ class Prototype(private val scope:CoroutineScope,private val vault:SessionVault,
   val value=encodeSession(StoredSession(students=s.students.map { StoredStudent(it.account,StoredCredential.from(it.credential),it.tenant,it.cookies,it.mailboxKey) },selected=s.selected))
   if(!vault.write(value)) mutable.value=s.copy(notice="Sesja działa, ale nie udało się zapisać jej w pęku kluczy. Po zamknięciu aplikacji może być potrzebne logowanie.")
  }
- fun login(email:String,password:String) {
+ fun login(email:String,password:String,rememberLogin:Boolean=false) {
   if(email.isBlank() || password.isBlank()) { mutable.value=mutable.value.copy(error="Wpisz e-mail i hasło.");return }
   if(!localData.clear()) { mutable.value=mutable.value.copy(error="Nie udało się wyczyścić poprzednich danych lokalnych.");return }
   messages.clear(preserveDraft=false);job?.cancel();val remember=mutable.value.remember
@@ -83,6 +88,10 @@ class Prototype(private val scope:CoroutineScope,private val vault:SessionVault,
     ensureActive()
     mutable.value=ScreenState(students=students,remember=remember,error=if(students.isEmpty()) "Nie znaleziono uczniów." else null)
     save()
+    if(students.isNotEmpty()) {
+     val stored=if(rememberLogin && remember) loginMemory.save(email,password,students.map(::loginIdentity).toSet()) else loginMemory.clear()
+     if(!stored) mutable.value=mutable.value.copy(notice="Nie udało się zmienić zapamiętanego logowania. Odblokuj iPhone’a i spróbuj ponownie.")
+    }
    } catch(e:CancellationException) { throw e }
      catch(e:Exception) { currentCoroutineContext().ensureActive();mutable.value=ScreenState(remember=remember,error=safeError(e)) }
    finally { helper.close() }
@@ -158,12 +167,51 @@ class Prototype(private val scope:CoroutineScope,private val vault:SessionVault,
      else { mutable.value=mutable.value.copy(busy=false,rows=result.rows,error=result.warning,cachedAt=null);if(result.warning==null) cacheCurrent(key) }
     }
    } catch(e:CancellationException) { throw e }
-     catch(e:Exception) { currentCoroutineContext().ensureActive();mutable.value=cachedState(safeError(e,before.section.label)) }
+     catch(e:Exception) {
+      currentCoroutineContext().ensureActive()
+      if(needsDiaryLogin(e)) {
+       try {
+        if(renewDiary(student)) { job=null;refresh();return@launch }
+       } catch(c:CancellationException) { throw c }
+         catch(_:Exception) { mutable.value=mutable.value.copy(notice="Automatyczne logowanie wymaga uwagi. Sprawdź hasło i zgody w eduVULCAN; zapisane dane pozostają dostępne.") }
+      }
+      mutable.value=cachedState(safeError(e,before.section.label)).copy(notice=mutable.value.notice)
+     }
   }
+ }
+ fun renewSavedAccess() {
+  val selected=mutable.value.selected?.let { mutable.value.students.getOrNull(it) } ?: return
+  if(!messages.state.value.busy) messages.renewSavedSession(selected)
+ }
+ private suspend fun renewDiary(source:Student):Boolean {
+  return loginMemory.automatic(loginIdentity(source)) { email,password ->
+   val helper=PrometheusLoginHelper(autoAcceptConsent=false)
+   try {
+    val result=helper.login(email,password,deviceModel="iPhone")
+    val tokens=result.tokensByTenant[source.tenant].orEmpty().ifEmpty { if(result.tokensByTenant.size<=1) result.tokens else emptyList() }
+    check(tokens.isNotEmpty()) { "AccountIdentityMismatch" }
+    source.api.registerByJwt(tokens,source.tenant ?: error("MissingTenant"))
+    val accounts=source.api.getAccounts()
+    val old=mutable.value.students
+    val replacements=old.map { student ->
+     if(student.credential.deviceId!=source.credential.deviceId || student.tenant!=source.tenant) student
+     else {
+      val match=accounts.singleOrNull { loginIdentity(student.copy(account=it))==loginIdentity(student) } ?: error("AccountIdentityMismatch")
+      student.copy(account=match,cookies=result.cookies.map(StoredCookie::from))
+     }
+    }
+    currentCoroutineContext().ensureActive()
+    mutable.value=mutable.value.copy(students=replacements,notice="Dostęp do dziennika odnowiony automatycznie.")
+    save()
+    mutable.value.selected?.let { messages.use(replacements[it]) }
+    true
+   } finally { helper.close() }
+  } ?: false
  }
  private fun cacheCurrent(key:String) { if(!localData.saveScreen(key,savedScreen(mutable.value))) mutable.value=mutable.value.copy(notice="Dane pobrano, ale nie zapisano kopii offline. Sprawdź dostępność pęku kluczy.") }
  fun back() { messages.clear();job?.cancel();mutable.value=mutable.value.copy(selected=null,periodId=null,grades=emptyList(),rows=emptyList(),error=null,busy=false);save() }
  fun logout() {
+  if(!loginMemory.clear()) { mutable.value=mutable.value.copy(notice="Nie udało się usunąć zapamiętanego hasła. Odblokuj iPhone’a i ponów wylogowanie.");return }
   if(!localData.clear()) { mutable.value=mutable.value.copy(notice="Nie udało się usunąć kopii offline i szkiców. Spróbuj ponownie.");return }
   if(!vault.clear()) { mutable.value=mutable.value.copy(notice="Nie udało się usunąć zapisanej sesji. Spróbuj ponownie po odblokowaniu telefonu.");return }
   notifications.clear();messages.clear(preserveDraft=false);job?.cancel();mutable.value=ScreenState()

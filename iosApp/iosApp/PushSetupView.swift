@@ -1,98 +1,49 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
-struct EncryptedSessionDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.data] }
-    var data: Data
-    init(data: Data) { self.data = data }
-    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
-    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
-}
 @MainActor struct PushSetupView: View {
-    @State private var selecting = false
-    @State private var exporting = false
-    @State private var document: EncryptedSessionDocument?
-    @State private var message = ""
-    @State private var consent = false
-    private let site = URL(string: "https://buda-push-pilot.prezaxx-buda.workers.dev")!
-    private let legacySite = URL(string: "https://buda-powiadomienia.amberline-0653.chatgpt.site")!
+    @ObservedObject private var service = CloudNotifications.shared
+    private let site = URL(string: CloudNotifications.origin)!
     var body: some View {
-        ScrollViewReader { proxy in
         List {
-            Section("Historia w aplikacji") {
-                NavigationLink("Połącz i pokaż powiadomienia z banerów") { CloudNotificationView(batch: nil) }
-            }
             Section {
-                Label("Buda Powiadomienia", systemImage: "bell.badge.fill").font(.title2.bold()).foregroundStyle(.teal)
-                Text("Dodatek na ekranie głównym iPhone’a odbiera Web Push niezależnie od otwarcia Budy. Wymaga połączenia sesji i zgody na powiadomienia. Nowy pilotaż nie wymaga konta ChatGPT. Ma limit pięciu kont. Odczyty odbywają się partiami, a pełny cykl dla dwóch uczniów może potrwać około 50 minut; alerty nie są natychmiastowe.")
-                Link("Otwórz powiadomienia bez ChatGPT", destination: site)
-                Text("buda-push-pilot.prezaxx-buda.workers.dev").font(.footnote).textSelection(.enabled)
+                Label("Połącz raz. Korzystaj w Budzie.", systemImage: "bell.badge.fill")
+                    .font(.title2.bold()).foregroundStyle(.teal)
+                Text("Sesja dziennika jest szyfrowana i przesyłana bezpośrednio do Twojego konta powiadomień. Nie wybierasz kluczy ani nie eksportujesz plików.")
+                Button(service.connected ? "Połącz ponownie / zmień konto" : "Połącz z Budą — bez plików") {
+                    service.pair()
+                }.disabled(service.busy)
+                Text("W oknie logowania użyj klucza dostępu dodatku (Face ID), zaznacz zgodę na połączenie dziennika i wróć do Budy.")
+                    .font(.footnote)
             }
-            if let prepared = document {
-                Section("Plik sesji jest gotowy") {
-                    Label("Klucz odczytany. Sesja została zaszyfrowana.", systemImage: "checkmark.shield.fill")
-                        .foregroundStyle(.teal)
-                    Button("Zapisz zaszyfrowaną sesję", systemImage: "square.and.arrow.down") {
-                        document = prepared
-                        exporting = true
-                    }.disabled(selecting || exporting)
-                    Text("Zapisz plik Buda-session.buda w Plikach, a następnie wczytaj go w dodatku Buda Powiadomienia.")
-                        .font(.footnote)
+            Section("Stan połączenia") {
+                Text(service.connectionSummary)
+                if service.busy { ProgressView("Synchronizacja…") }
+                if !service.sessionSyncMessage.isEmpty { Text(service.sessionSyncMessage).foregroundStyle(.orange) }
+                if !service.message.isEmpty { Text(service.message).foregroundStyle(.orange) }
+                Button("Sprawdź połączenie") { Task { await service.refresh(forceSessionSync: true) } }.disabled(service.busy)
+                if let c = service.connection, c.hasSession {
+                    Button(c.enabled ? "Wstrzymaj sprawdzanie" : "Włącz automatyczne sprawdzanie") {
+                        Task { await service.setChecking(!c.enabled) }
+                    }.disabled(service.busy)
                 }
-                .id("push-export-ready")
+                NavigationLink("Historia i szczegóły zmian") { CloudNotificationView(batch: nil) }
             }
-            if !message.isEmpty {
-                Section("Stan połączenia") {
-                    Text(message).font(.callout).accessibilityIdentifier("pushExportStatus")
-                        .id("push-export-status")
-                }
+            Section("Jednorazowa zgoda iPhone’a") {
+                Text("Przy instalacji przez bezpłatne AltStore banery odbiera dodatek Web Push. Dodaj go do ekranu początkowego, uruchom z jego ikony i włącz powiadomienia. iOS wymaga tej czynności — Buda nie może wyrazić zgody za Ciebie.")
+                Link("Otwórz dodatek powiadomień", destination: site)
+                Text("Zaloguj się do tego samego konta co podczas łączenia Budy. Późniejsze odnowienia sesji nie wymagają plików ani ponownego importu.").font(.footnote)
             }
-            Section("Połączenie krok po kroku") {
-                Text("1. Otwórz dodatek w Safari i dodaj go do ekranu początkowego.")
-                Text("2. Utwórz własne konto kluczem dostępu (Face ID lub kod iPhone’a). Zapisz kod odzyskiwania. Pobierz klucz połączenia z nowego dodatku.")
-                Text("3. Wybierz klucz poniżej. Po zamknięciu wyboru pliku naciśnij Zapisz zaszyfrowaną sesję.")
-                Text("4. Wczytaj ten plik w dodatku, włącz powiadomienia i wyślij test.")
+            Section("Zapamiętanie logowania") {
+                Text("Na ekranie logowania lub przy odnawianiu wiadomości zaznacz zapamiętanie hasła. Hasło pozostaje w pęku kluczy iPhone’a; serwer powiadomień otrzymuje tylko zaszyfrowaną sesję. Wylogowanie usuwa hasło z Budy.")
+                Text("Przy wygaśnięciu sesji Buda podejmuje ograniczone próby odnowienia, gdy działa na odblokowanym telefonie. Zmiana hasła, CAPTCHA lub zgoda eduVULCAN może wymagać Twojej reakcji.")
             }
-            Section("Twoja prywatność") {
-                Text("Eksport pozwoli serwerowi dodatku odczytywać dane zalogowanych uczniów. Hasło nie jest eksportowane. Plik zawiera sesję wiadomości (cookies), aby dodatek mógł sprawdzać skrzynkę. Sesja zostanie zaszyfrowana przed zapisaniem pliku.")
-                Text("Wybierz wyłącznie klucz pobrany po zalogowaniu na wybranej stronie Budy. Klucz wskazuje, który serwer będzie mógł odczytać sesję.")
-                Toggle("Zgadzam się przekazać sesję do mojego dodatku powiadomień", isOn: $consent)
-                Button("Wybierz klucz i zaszyfruj sesję", systemImage: "lock.doc") { document = nil; message = ""; selecting = true }.disabled(!consent || exporting)
-                Text("Dostęp można usunąć przyciskiem odłączenia dziennika lub usunięcia konta w dodatku. Wylogowanie w Budzie nie usuwa kopii sesji na serwerze.")
-            }
-            Section("Przenosisz się ze starego dodatku?") {
-                Text("Sesje obu serwerów są oddzielne. Pobierz nowy klucz, wyeksportuj sesję ponownie i wczytaj ją na nowej stronie. Samo zainstalowanie aktualizacji nie przenosi danych.")
-                Text("Po sprawdzeniu nowego testu push wstrzymaj stary dodatek, aby uniknąć podwójnych alertów.")
-                Link("Stary prywatny dodatek — wymaga ChatGPT", destination: legacySite)
-            }
-            Section("Zakres wersji próbnej") {
-                Text("Oceny, wiadomości, frekwencja, sprawdziany, zadania, uwagi, ogłoszenia i zmiany planu. Po odnowieniu dostępu do wiadomości zapisz nową sesję i wczytaj ją w dodatku.")
-                Text("Pierwsze pobranie ustala stan początkowy bez alertów o starych danych. Powiadomienie otwiera historię w dodatku. Sprawdź test również po zablokowaniu iPhone’a.")
+            Section("Jak działają alerty") {
+                Text("Serwer sprawdza dziennik również po zamknięciu Budy, dopóki sesja jest ważna. Pierwszy odczyt ustala stan początkowy bez powiadomień o starych wpisach. Pełny cykl dla dwóch uczniów może potrwać około 50 minut.")
+                Text("Banery pokazują szczegóły zdarzeń. Dotknięcie próbuje otworzyć zakładkę Powiadomienia w Budzie. Odbiór zależy od zgody, sieci i ustawień iOS.")
+                Text("Wylogowanie z Budy nie usuwa sesji przekazanej wcześniej na serwer. Dostęp serwera usuniesz przez Odłącz dziennik w dodatku.").font(.footnote)
             }
         }
-        .onChange(of: message) { _ in
-            withAnimation { proxy.scrollTo(document == nil ? "push-export-status" : "push-export-ready", anchor: .top) }
-        }
-        }.navigationTitle("Web Push")
-        .fileImporter(isPresented: $selecting, allowedContentTypes: [.json], allowsMultipleSelection: false) { result in
-            do {
-                guard let url = try result.get().first else { return }
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                guard let session = KeychainVault().read() else { throw PushSessionExport.ExportError.invalidSession }
-                let encrypted = try PushSessionExport.encrypt(session: session, keyFile: Data(contentsOf: url))
-                document = EncryptedSessionDocument(data: encrypted)
-                message = "Sesja jest gotowa. Naciśnij Zapisz zaszyfrowaną sesję w sekcji powyżej."
-            } catch {
-                document = nil
-                message = error.localizedDescription
-            }
-        }
-        .fileExporter(isPresented: $exporting, document: document, contentType: .data, defaultFilename: "Buda-session.buda") { result in
-            switch result {
-            case .success: message = "Zapisano zaszyfrowaną sesję. Wczytaj ją teraz w dodatku."
-            case .failure: message = "Nie zapisano pliku. Możesz ponownie nacisnąć Zapisz zaszyfrowaną sesję."
-            }
-        }
+        .navigationTitle("Połączenie powiadomień")
+        .task { await service.refresh() }
     }
 }
