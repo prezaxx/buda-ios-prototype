@@ -1,5 +1,7 @@
 package pl.buda.ios
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -10,22 +12,40 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 
 @Composable fun MessagesPane(model:MessagesController,modifier:Modifier=Modifier) {
- var renew by remember { mutableStateOf(false) }
- var rememberLogin by remember { mutableStateOf(model.hasSavedLogin()) }
- var loginEmail by remember { mutableStateOf(model.savedEmail()) }
- var loginPassword by remember { mutableStateOf("") }
- if(renew) AlertDialog(onDismissRequest={renew=false;loginPassword=""},
-  title={Text("Odnów dostęp do wiadomości")},
-  text={Column(verticalArrangement=Arrangement.spacedBy(12.dp)) {
-   Text("Użyj tego samego konta eduVULCAN. Opcjonalnie zapisz hasło wyłącznie w pęku kluczy iPhone’a, aby Buda mogła odnawiać dostęp.")
-   OutlinedTextField(loginEmail,{loginEmail=it},label={Text("E-mail")},singleLine=true)
-   OutlinedTextField(loginPassword,{loginPassword=it},label={Text("Hasło")},singleLine=true,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation())
-   Row { Checkbox(rememberLogin,{rememberLogin=it});Text("Zapamiętaj logowanie",Modifier.padding(top=12.dp)) }
-   if(model.hasSavedLogin()) TextButton(onClick={model.forgetLogin();rememberLogin=false}) { Text("Usuń zapamiętane logowanie") }
-  }},
-  confirmButton={TextButton(onClick={model.renewSession(loginEmail,loginPassword,rememberLogin);loginPassword="";renew=false}){Text("Odnów dostęp")}},
-  dismissButton={TextButton(onClick={renew=false;loginPassword=""}){Text("Anuluj")}})
  val state by model.state.collectAsState()
+ var renew by remember { mutableStateOf(false) }
+ var rememberLogin by remember { mutableStateOf(false) }
+ var useSavedLogin by remember { mutableStateOf(false) }
+ var loginEmail by remember { mutableStateOf("") }
+ var loginPassword by remember { mutableStateOf("") }
+ fun openRenewal() {
+  loginEmail=model.savedEmail();loginPassword=""
+  useSavedLogin=model.hasSavedLogin();rememberLogin=useSavedLogin
+  model.prepareRenewal();renew=true
+ }
+ if(renew) AlertDialog(onDismissRequest={if(!state.busy){renew=false;loginPassword=""}},
+  title={Text("Odnów dostęp do wiadomości")},
+  text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+   if(useSavedLogin) {
+    Text("Użyj zapisanego hasła. Buda odczyta je bezpośrednio z pęku kluczy iPhone’a.")
+    Text(loginEmail,style=MaterialTheme.typography.bodyMedium)
+    TextButton(onClick={useSavedLogin=false;loginPassword="";model.prepareRenewal()},enabled=!state.busy) { Text("Wpisz inne dane") }
+   } else {
+    Text("Użyj tego samego konta eduVULCAN.")
+    OutlinedTextField(loginEmail,{loginEmail=it},label={Text("E-mail")},singleLine=true,enabled=!state.busy)
+    OutlinedTextField(loginPassword,{loginPassword=it},label={Text("Hasło")},singleLine=true,enabled=!state.busy,visualTransformation=androidx.compose.ui.text.input.PasswordVisualTransformation())
+    if(model.hasSavedLogin()) TextButton(onClick={loginEmail=model.savedEmail();loginPassword="";useSavedLogin=true;model.prepareRenewal()},enabled=!state.busy) { Text("Użyj zapisanego hasła") }
+   }
+   Row { Checkbox(rememberLogin,{rememberLogin=it},enabled=!state.busy);Text("Zapamiętaj logowanie",Modifier.padding(top=12.dp)) }
+   if(model.hasSavedLogin()) TextButton(onClick={model.forgetLogin();rememberLogin=false;useSavedLogin=false},enabled=!state.busy) { Text("Usuń zapamiętane logowanie") }
+   if(state.busy) { LinearProgressIndicator(Modifier.fillMaxWidth());Text("Logowanie i sprawdzanie skrzynki…") }
+   state.error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
+  }},
+  confirmButton={TextButton(
+   onClick={model.renewSession(loginEmail,loginPassword,rememberLogin,useSavedLogin,onSuccess={loginPassword="";renew=false})},
+   enabled=!state.busy && loginEmail.isNotBlank() && (useSavedLogin || loginPassword.isNotBlank())
+  ){Text(if(useSavedLogin) "Odnów zapisanym hasłem" else "Odnów dostęp")}},
+  dismissButton={TextButton(onClick={renew=false;loginPassword=""},enabled=!state.busy){Text("Anuluj")}})
  if(state.composing) { MailComposer(model,state,modifier);return }
  var query by remember(state.box,state.folder) { mutableStateOf("") }
  var unreadOnly by remember(state.box,state.folder) { mutableStateOf(false) }
@@ -34,7 +54,7 @@ import androidx.compose.ui.unit.dp
  var linkError by remember(state.detail?.key) { mutableStateOf(false) }
  LazyColumn(modifier,verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(bottom=24.dp)) {
   item {
-   TextButton(onClick={ loginEmail=model.savedEmail();rememberLogin=model.hasSavedLogin();renew=true },enabled=!state.busy) {
+   TextButton(onClick={openRenewal()},enabled=!state.busy) {
     Text(if(model.hasSavedLogin()) "Zapamiętane logowanie / odnów dostęp" else "Włącz automatyczne odnawianie dostępu")
    }
   }
@@ -54,7 +74,7 @@ import androidx.compose.ui.unit.dp
   state.error?.let { message -> item {
    Card(colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.errorContainer)) {
     Column(Modifier.padding(14.dp)) { Text(message);TextButton(onClick={model.refresh()},enabled=!state.busy) { Text("Ponów pobieranie") }
-     if(state.loginRequired) Button(onClick={renew=true},enabled=!state.busy) { Text("Odnów dostęp do wiadomości") } }
+     if(state.loginRequired) Button(onClick={openRenewal()},enabled=!state.busy) { Text("Odnów dostęp do wiadomości") } }
    }
   } }
   if(linkError) item { Text("Nie udało się otworzyć załącznika.",color=MaterialTheme.colorScheme.error) }

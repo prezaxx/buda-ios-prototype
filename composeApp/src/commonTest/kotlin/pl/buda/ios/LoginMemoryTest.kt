@@ -4,6 +4,39 @@ import kotlinx.coroutines.test.runTest
 import io.github.szpontium.api.prometheus.MessagesAccessException
 
 class LoginMemoryTest {
+ @Test fun explicitRenewalUsesSecretFromVaultEvenDuringAutomaticCooldown()=runTest {
+  val memory=LoginMemory(MemoryVault()){1000L}
+  memory.save("parent@example.invalid","stored-secret",setOf("child"))
+  assertEquals(true,memory.automatic("child"){_,_->true})
+  assertNull(memory.automatic("child"){_,_->fail("automatic throttled")})
+  assertEquals("inbox",memory.useSaved("child","parent@example.invalid"){email,password->
+   assertEquals("parent@example.invalid",email);assertEquals("stored-secret",password);"inbox"
+  })
+ }
+ @Test fun manualSavedLoginNeverFallsBackAcrossAccountsOrAfterDeletion()=runTest {
+  val memory=LoginMemory(MemoryVault())
+  memory.save("parent@example.invalid","secret",setOf("child"))
+  assertFailsWith<SavedLoginUnavailableException>{memory.useSaved("other","parent@example.invalid"){_,_->fail("wrong pupil")}}
+  assertFailsWith<SavedLoginUnavailableException>{memory.useSaved("child","other@example.invalid"){_,_->fail("wrong email")}}
+  memory.clear()
+  assertFailsWith<SavedLoginUnavailableException>{memory.useSaved("child","parent@example.invalid"){_,_->fail("deleted login")}}
+ }
+ @Test fun explicitUserRetryCanRecoverBlockedSavedLoginWithoutExposingPassword()=runTest {
+  val memory=LoginMemory(MemoryVault())
+  memory.save("email","secret",setOf("child"))
+  assertFailsWith<IllegalStateException>{memory.automatic("child"){_,_->error("Invalid credentials")}}
+  assertNull(memory.automatic("child"){_,_->fail("blocked")})
+  assertEquals(true,memory.useSaved("child","email"){_,password->password=="secret"})
+ }
+ @Test fun logoutDuringManualFailureDoesNotRestoreSecret()=runTest {
+  val vault=MemoryVault();val memory=LoginMemory(vault)
+  memory.save("email","secret",setOf("child"))
+  assertFailsWith<IllegalStateException>{memory.useSaved("child","email"){_,_->
+   memory.clear();error("Invalid credentials")
+  }}
+  assertNull(vault.read())
+ }
+
  @Test fun secretIsSeparateAndScopedToProvedAccounts()=runTest {
   val vault=MemoryVault();val memory=LoginMemory(vault)
   assertFalse(memory.has("child"))

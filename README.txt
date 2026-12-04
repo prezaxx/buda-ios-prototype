@@ -1,3 +1,30 @@
+BUDA iOS 0.18.1 (build 25) — poprawka odnawiania wiadomości
+
+Naprawiony błąd:
+W 0.18.0 formularz pokazywał zapisany e-mail, lecz wymagał wpisania hasła
+i zamykał się natychmiast po naciśnięciu Odnów, także po błędzie.
+
+Teraz:
+- Przy zapisanym logowaniu przycisk Odnów zapisanym hasłem odczytuje hasło
+  bezpośrednio z Keychain. Hasło nie jest kopiowane do pola formularza.
+- Wpisz inne dane pozwala ręcznie zmienić e-mail lub hasło.
+- Formularz pozostaje otwarty podczas logowania i sprawdzania skrzynki.
+- Zamyka się dopiero po skutecznym pobraniu wiadomości.
+- Błąd pozostaje w formularzu; pusty formularz nie pozwala rozpocząć odnowienia.
+- Świadoma próba użytkownika nie jest blokowana limitem automatycznych prób.
+  Nadal sprawdzane jest przypisanie zapisanego logowania do konta ucznia.
+- Rozróżniane są odrzucone dane, wymagana zgoda i niedostępne zapisane hasło.
+
+Instalacja: aktualizacja IPA przez AltStore. Nie usuwaj Budy ani dodatku Web Push.
+Wiadomości → Odnów dostęp → Odnów zapisanym hasłem.
+Jeśli hasło nie było wcześniej zapisane, wpisz je raz i zaznacz Zapamiętaj logowanie.
+Nie są potrzebne eksport ani import sesji. Serwer 0.3.0 pozostaje bez zmian.
+
+Walidacja: patrz VALIDATION-0.18.1.txt. Rzeczywiste konto użytkownika wymaga
+sprawdzenia na iPhonie; testy nie potwierdzają ważności jego sesji VULCAN.
+
+ARCHIWUM:
+=========
 BUDA iOS 0.18.0 (build 24) — logowanie i połączenie bez plików
 
 Nowe:
