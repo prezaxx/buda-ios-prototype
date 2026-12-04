@@ -82,7 +82,7 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
   check(s.tenant!=null && s.cookies.isNotEmpty()) { "MissingMessagesSession" }
   return PrometheusMessagesApi(tenant=s.tenant,initialCookies=s.cookies.map { it.restore() }).also { api=it }
  }
- private fun request(retryRead:Boolean=false,action:suspend CoroutineScope.()->Unit) {
+ private fun request(retryRead:Boolean=false,onSuccess:()->Unit={},action:suspend CoroutineScope.()->Unit) {
   cancel();mutable.value=mutable.value.copy(busy=true,error=null)
   job=scope.launch {
    try {
@@ -95,13 +95,14 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
     val cookies=api?.sessionCookies()?.map(StoredCookie::from)
     if(source!=null && !cookies.isNullOrEmpty()) { onSessionUpdated(source,cookies);student=source.copy(cookies=cookies) }
     mutable.value=mutable.value.copy(busy=false,loginRequired=false)
+    onSuccess()
    }
    catch(e:CancellationException) { throw e }
    catch(e:Exception) {
     ensureActive()
     val code=(e as? io.github.szpontium.api.prometheus.MessagesAccessException)?.code ?: e::class.simpleName.orEmpty()
     api?.close();api=null
-    mutable.value=mutable.value.copy(busy=false,loginRequired=messageNeedsLogin(code) || e.message=="Invalid credentials" || e is io.github.szpontium.api.prometheus.PrometheusConsentException,error=if(messageNeedsLogin(code)) "Sesja wiadomości wygasła lub wymaga ponownego logowania. Odnów dostęp poniżej. Oceny i zapisane dane pozostają dostępne. Po odnowieniu Buda automatycznie zsynchronizuje sesję z połączonymi powiadomieniami." else if(mutable.value.draft?.uncertain==true) "Wynik wysłania jest nieznany ($code). Sprawdź folder Wysłane przed kolejną próbą. Szkic zachowano; nie ponawiamy automatycznie." else "Nie udało się pobrać wiadomości. Kod: $code. Ponów pobieranie. Jeśli błąd wraca, podaj ten kod — nie zawiera danych logowania. Oceny pozostają dostępne.")
+    mutable.value=mutable.value.copy(busy=false,loginRequired=messageNeedsLogin(code) || e.message=="Invalid credentials" || e is io.github.szpontium.api.prometheus.PrometheusConsentException,error=if(e is SavedLoginUnavailableException) "Nie można odczytać zapisanego hasła dla tego konta. Odblokuj iPhone’a albo wybierz Wpisz inne dane." else if(e.message=="Invalid credentials") "eduVULCAN odrzucił e-mail lub hasło. Wybierz Wpisz inne dane i popraw logowanie." else if(e is io.github.szpontium.api.prometheus.PrometheusConsentException) "eduVULCAN wymaga potwierdzenia zgody. Zaloguj się na eduvulcan.pl, zaakceptuj wymaganą zgodę i ponów odnowienie." else if(messageNeedsLogin(code)) "Sesja wiadomości wygasła lub wymaga ponownego logowania. Odnów dostęp poniżej. Oceny i zapisane dane pozostają dostępne. Po odnowieniu Buda automatycznie zsynchronizuje sesję z połączonymi powiadomieniami." else if(mutable.value.draft?.uncertain==true) "Wynik wysłania jest nieznany ($code). Sprawdź folder Wysłane przed kolejną próbą. Szkic zachowano; nie ponawiamy automatycznie." else "Nie udało się pobrać wiadomości. Kod: $code. Ponów pobieranie. Jeśli błąd wraca, podaj ten kod — nie zawiera danych logowania. Oceny pozostają dostępne.")
    }
   }
  }
@@ -126,12 +127,17 @@ class MessagesController(private val scope:CoroutineScope,private val local:Loca
    mutable.value=mutable.value.copy(boxes=boxes,box=key,loginRequired=false,error=null,info="Dostęp odnowiony. Sesja powiadomień synchronizuje się automatycznie.")
   } finally { fresh?.close();helper.close() }
  }
- fun renewSession(email:String,password:String,rememberLogin:Boolean=false) {
+ fun prepareRenewal() { mutable.value=mutable.value.copy(error=null,info=null) }
+ fun renewSession(email:String,password:String,rememberLogin:Boolean=false,useSavedLogin:Boolean=false,onSuccess:()->Unit={}) {
   val source=student ?: return
-  if(email.isBlank() || password.isBlank()) { mutable.value=mutable.value.copy(error="Podaj e-mail i hasło konta eduVULCAN.");return }
-  request {
-   renewCredentials(source,email,password)
-   val saved=if(rememberLogin) loginMemory.save(email,password,credentialIdentities(source)) else loginMemory.clear()
+  if(email.isBlank() || (!useSavedLogin && password.isBlank())) { mutable.value=mutable.value.copy(error="Podaj e-mail i hasło albo wybierz użycie zapisanego logowania.");return }
+  request(onSuccess=onSuccess) {
+   if(useSavedLogin) {
+    loginMemory.useSaved(loginIdentity(source),email) { savedEmail,savedPassword ->
+     renewCredentials(source,savedEmail,savedPassword)
+    }
+   } else renewCredentials(source,email,password)
+   val saved=if(!rememberLogin) loginMemory.clear() else if(useSavedLogin) true else loginMemory.save(email,password,credentialIdentities(source))
    if(!saved) mutable.value=mutable.value.copy(info="Dostęp odnowiony, ale nie udało się zmienić zapamiętanego logowania.")
    mutable.value.box?.let { loadInbox(it,false) }
   }
