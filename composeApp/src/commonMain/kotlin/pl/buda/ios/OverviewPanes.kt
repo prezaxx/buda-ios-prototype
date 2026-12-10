@@ -128,7 +128,7 @@ import kotlin.time.Clock
     Text(info?.end?.take(5).orEmpty(),style=MaterialTheme.typography.labelMedium)
    }
    Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-    Text(row.title,style=MaterialTheme.typography.titleMedium)
+    Text(row.title,style=MaterialTheme.typography.titleMedium,textDecoration=if(info?.cancelled==true) androidx.compose.ui.text.style.TextDecoration.LineThrough else null)
     if(row.badge.isNotBlank()) Text(row.badge,style=MaterialTheme.typography.labelMedium,color=if(info?.cancelled==true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
     if(phase!=null) Text(phase,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.secondary)
     val timeLine=listOf(info?.start.orEmpty(),info?.end.orEmpty()).filter { it.isNotBlank() }.joinToString(" - ")

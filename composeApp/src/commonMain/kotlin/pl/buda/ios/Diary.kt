@@ -45,12 +45,25 @@ internal fun mapDiaryRow(section:Section,row:JsonObject,source:String):DiaryRow 
   val slot=effective("TimeSlot")
   val date=sub?.text("DateAt")?.ifBlank { null } ?: row.text("DateAt")
   val time=details(slot?.text("Start").orEmpty(),slot?.text("End").orEmpty()).replace("\n"," – ")
-  val cancelled=sub?.flag("ClassAbsence")==true || sub?.obj("Change")?.text("Type")=="2" || sub?.text("TeacherAbsenceEffectName")?.contains("odwołan",true)==true
+  // Match the SDK cancellation rule: an absent primary teacher without a replacement.
+  // Never infer that the whole lesson is cancelled from a secondary teacher's absence.
+  val absentWithoutReplacement=sub?.let {
+   it.text("TeacherAbsenceReasonId").toIntOrNull()!=null && it.obj("TeacherPrimary")==null && it.obj("Teacher")==null
+  }==true
+  val cancelled=sub?.flag("ClassAbsence")==true || absentWithoutReplacement || sub?.obj("Change")?.text("Type")=="2" || sub?.text("TeacherAbsenceEffectName")?.let(::plain)?.contains("odwołan",true)==true
   val title=effective("Subject")?.text("Name").orEmpty().ifBlank { row.text("ExtraDescription").ifBlank { "Zajęcia" } }
   val room=if(sub?.flag("NoRoom")==true) "" else effective("Room")?.text("Code").orEmpty()
-  val note=sub?.let { details(it.text("PupilNote"),it.text("Reason"),it.text("Description")) }.orEmpty()
+  val absenceEffects=listOf(
+   "TeacherAbsenceEffectName" to "Skutek nieobecności",
+   "TeacherSecondaryAbsenceEffectName" to "Skutek nieobecności drugiego nauczyciela",
+   "TeacherSecondary2AbsenceEffectName" to "Skutek nieobecności trzeciego nauczyciela"
+  ).mapNotNull { (field,label) ->
+   sub?.text(field)?.let(::plain)?.takeIf { it.isNotBlank() }?.let { "$label: $it" }
+  }.joinToString("\n")
+  val note=(listOf("PupilNote","Reason","Description","Event").map { sub?.text(it).orEmpty() }+row.text("Event"))
+   .map(::plain).filter { it.isNotBlank() }.distinct().joinToString("\n")
   val original=if(sub!=null) details(row.text("DateAt"),row.obj("TimeSlot")?.text("Start").orEmpty(),row.obj("Subject")?.text("Name").orEmpty()) else ""
-  DiaryRow(key,title,details(time,employee(effective("TeacherPrimary") ?: effective("Teacher")),if(room.isNotBlank()) "Sala: $room" else "",plain(note),plain(row.text("Event")),if(original.isNotBlank()) "Pierwotnie: $original" else ""),date,if(cancelled) "Odwołane" else if(sub!=null) "Zmiana / zastępstwo" else "",lesson=LessonInfo(slot?.text("Start").orEmpty(),slot?.text("End").orEmpty(),room,cancelled))
+  DiaryRow(key,title,details(time,employee(effective("TeacherPrimary") ?: effective("Teacher")),if(room.isNotBlank()) "Sala: $room" else "",absenceEffects,note,if(original.isNotBlank()) "Pierwotnie: $original" else ""),date,if(cancelled) "Odwołane" else if(sub!=null) "Zmiana / zastępstwo" else "",lesson=LessonInfo(slot?.text("Start").orEmpty(),slot?.text("End").orEmpty(),room,cancelled))
  }
  Section.PRESENCE -> {
   val type=row.obj("PresenceType");val slot=row.obj("TimeSlot")

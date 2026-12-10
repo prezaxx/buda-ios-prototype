@@ -52,8 +52,8 @@ internal fun weekSlots(rows:List<DiaryRow>):List<WeekSlot> {
  val now=Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
  var selected by remember { mutableStateOf<DiaryRow?>(null) }
  selected?.let { row ->
-  AlertDialog(onDismissRequest={selected=null},title={Text(row.title)},text={Column(verticalArrangement=Arrangement.spacedBy(8.dp)){
-   Text(row.date.take(10));if(row.badge.isNotBlank()) Text(row.badge);Text(row.detail)
+  AlertDialog(onDismissRequest={selected=null},title={Text(row.title)},text={Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)){
+   Text(row.date.take(10));if(row.badge.isNotBlank()) Text(row.badge,color=if(row.lesson?.cancelled==true) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary);Text(row.detail)
   }},confirmButton={TextButton(onClick={selected=null}) { Text("Zamknij") }},
    dismissButton={TextButton(onClick={onReminder(row);selected=null}) { Text("Przypomnij") }})
  }
@@ -89,7 +89,7 @@ internal fun weekSlots(rows:List<DiaryRow>):List<WeekSlot> {
         colors=CardDefaults.cardColors(containerColor=if(cancelled) MaterialTheme.colorScheme.surfaceVariant else if(row.badge.isNotBlank()) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer)) {
         Column(Modifier.padding(5.dp)) {
          Text(row.title,style=MaterialTheme.typography.labelMedium,maxLines=2,overflow=TextOverflow.Ellipsis,textDecoration=if(cancelled) TextDecoration.LineThrough else null)
-         Text(row.lesson?.start?.take(5).orEmpty()+if(row.lesson?.room?.isNotBlank()==true) " · "+row.lesson.room else "",style=MaterialTheme.typography.labelSmall,maxLines=1)
+         Text(if(cancelled) "Odwołane" else row.lesson?.start?.take(5).orEmpty()+if(row.lesson?.room?.isNotBlank()==true) " · "+row.lesson.room else "",style=MaterialTheme.typography.labelSmall,color=if(cancelled) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,maxLines=1)
         }
        }
       }

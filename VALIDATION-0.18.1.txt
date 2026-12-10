@@ -1,0 +1,11 @@
+Buda iOS 0.18.1 (25) — 2026-12-04
+115 testów JVM PASS, w tym 4 nowe testy jawnego użycia zapisanego hasła:
+- użycie hasła z Keychain pomimo ograniczenia automatycznych prób,
+- odrzucenie innego ucznia, e-maila i usuniętych danych,
+- świadome ponowienie logowania po blokadzie automatycznej,
+- brak przywrócenia usuniętego hasła po błędzie.
+Formularz zamyka się dopiero po odczycie skrzynki i ukończeniu operacji.
+Kompilacja IPA: PASS. https://github.com/prezaxx/buda-ios-prototype/actions/runs/47290482625
+Kod aplikacji: 909e5bb0fde90a949bef85a7150457316c3bd774
+Serwer Cloudflare pozostaje w wersji 0.3.0; nie wprowadzano zmian serwera.
+Nie wykonano logowania na rzeczywistym koncie użytkownika.

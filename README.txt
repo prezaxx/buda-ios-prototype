@@ -1,3 +1,59 @@
+BUDA iOS 0.18.2 (build 26) — odwołane lekcje i skutek nieobecności
+
+- Plan rozpoznaje także nieobecność głównego nauczyciela bez zastępcy,
+  zgodnie z regułą już obecną w SDK, zamiast ogólnego Zmiana / zastępstwo.
+- Szczegóły pokazują Skutek nieobecności oraz osobne skutki nieobecności
+  drugiego i trzeciego nauczyciela. Sama nieobecność nauczyciela dodatkowego
+  nie oznacza odwołania całej lekcji.
+- Zachowane są uwagi, powód, opis i zdarzenie wpisane przy zmianie.
+- Odwołane lekcje pozostają w planie, mają przekreślony tytuł i oznaczenie
+  Odwołane. Nie są pokazywane jako trwająca lub następna lekcja.
+- Szczegóły w siatce tygodnia można przewijać.
+- Wydanie zawiera również poprawkę zapisanego hasła z 0.18.1.
+
+Zainstaluj przez AltStore jako aktualizację. Otwórz Plan i odśwież dane;
+stara kopia offline może zawierać poprzednie oznaczenia.
+Nie usuwaj Budy ani dodatku powiadomień. Serwer Cloudflare: 0.3.1.
+Powiadomienia: przerwa między sprawdzeniami konta wynosi teraz 1 minutę,
+zamiast 5 minut. Nadal do 2 zakresów na podejście; przy jednym aktywnym
+koncie i 2 uczniach pełny cykl to około 10 minut przy regularnym cron
+i poprawnych odpowiedziach API. To nie jest gwarancja natychmiastowego odbioru.
+Brak ciszy nocnej; osobne banery zdarzeń, pilny priorytet Web Push.
+Niedostępny odbiorca ma własne ponawianie (1–5 minut), bez utraty kolejki
+ani blokowania innych odbiorców. Odbiór na iPhonie wymaga potwierdzenia.
+Walidacja: VALIDATION-0.18.2.txt. Zgłoszenie nie zawierało surowej odpowiedzi
+konta użytkownika; poprawkę oparto na pominiętych polach i regule SDK.
+
+ARCHIWUM:
+=========
+
+BUDA iOS 0.18.1 (build 25) — poprawka odnawiania wiadomości
+
+Naprawiony błąd:
+W 0.18.0 formularz pokazywał zapisany e-mail, lecz wymagał wpisania hasła
+i zamykał się natychmiast po naciśnięciu Odnów, także po błędzie.
+
+Teraz:
+- Przy zapisanym logowaniu przycisk Odnów zapisanym hasłem odczytuje hasło
+  bezpośrednio z Keychain. Hasło nie jest kopiowane do pola formularza.
+- Wpisz inne dane pozwala ręcznie zmienić e-mail lub hasło.
+- Formularz pozostaje otwarty podczas logowania i sprawdzania skrzynki.
+- Zamyka się dopiero po skutecznym pobraniu wiadomości.
+- Błąd pozostaje w formularzu; pusty formularz nie pozwala rozpocząć odnowienia.
+- Świadoma próba użytkownika nie jest blokowana limitem automatycznych prób.
+  Nadal sprawdzane jest przypisanie zapisanego logowania do konta ucznia.
+- Rozróżniane są odrzucone dane, wymagana zgoda i niedostępne zapisane hasło.
+
+Instalacja: aktualizacja IPA przez AltStore. Nie usuwaj Budy ani dodatku Web Push.
+Wiadomości → Odnów dostęp → Odnów zapisanym hasłem.
+Jeśli hasło nie było wcześniej zapisane, wpisz je raz i zaznacz Zapamiętaj logowanie.
+Nie są potrzebne eksport ani import sesji. Serwer 0.3.0 pozostaje bez zmian.
+
+Walidacja: patrz VALIDATION-0.18.1.txt. Rzeczywiste konto użytkownika wymaga
+sprawdzenia na iPhonie; testy nie potwierdzają ważności jego sesji VULCAN.
+
+ARCHIWUM:
+=========
 BUDA iOS 0.18.0 (build 24) — logowanie i połączenie bez plików
 
 Nowe:
