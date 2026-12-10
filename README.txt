@@ -1,3 +1,25 @@
+BUDA iOS 0.18.2 (build 26) — odwołane lekcje i skutek nieobecności
+
+- Plan rozpoznaje także nieobecność głównego nauczyciela bez zastępcy,
+  zgodnie z regułą już obecną w SDK, zamiast ogólnego Zmiana / zastępstwo.
+- Szczegóły pokazują Skutek nieobecności oraz osobne skutki nieobecności
+  drugiego i trzeciego nauczyciela. Sama nieobecność nauczyciela dodatkowego
+  nie oznacza odwołania całej lekcji.
+- Zachowane są uwagi, powód, opis i zdarzenie wpisane przy zmianie.
+- Odwołane lekcje pozostają w planie, mają przekreślony tytuł i oznaczenie
+  Odwołane. Nie są pokazywane jako trwająca lub następna lekcja.
+- Szczegóły w siatce tygodnia można przewijać.
+- Wydanie zawiera również poprawkę zapisanego hasła z 0.18.1.
+
+Zainstaluj przez AltStore jako aktualizację. Otwórz Plan i odśwież dane;
+stara kopia offline może zawierać poprzednie oznaczenia.
+Nie usuwaj Budy ani dodatku powiadomień. Serwer Cloudflare pozostaje 0.3.0.
+Walidacja: VALIDATION-0.18.2.txt. Zgłoszenie nie zawierało surowej odpowiedzi
+konta użytkownika; poprawkę oparto na pominiętych polach i regule SDK.
+
+ARCHIWUM:
+=========
+
 BUDA iOS 0.18.1 (build 25) — poprawka odnawiania wiadomości
 
 Naprawiony błąd:

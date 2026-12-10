@@ -1,0 +1,1 @@
+﻿Buda 0.18.2 (26): 122 JVM tests passed, zero failures. Includes 7 schedule cancellation/effect regression tests. iOS build pending; no device verification yet.
