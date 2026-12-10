@@ -1,1 +1,12 @@
-﻿Buda 0.18.2 (26): 122 JVM tests passed, zero failures. Includes 7 schedule cancellation/effect regression tests. iOS build pending; no device verification yet.
+Buda 0.18.2 (26), 2026-12-10
+122 JVM tests passed, zero failures, including 7 schedule regression tests.
+GitHub Actions build SUCCESS: https://github.com/prezaxx/buda-ios-prototype/actions/runs/48556166135
+Built source: fa1179087eda3ab9f274ccbc5005c54e91c53bd9
+Workflow includes Swift model tests, JVM tests and arm64 iOS Release compilation.
+IPA verified with zipfile.testzip(), Info.plist version 0.18.2/build26,
+bundle pl.buda.ios.prototype, 15362301 bytes.
+SHA256 b3552183e58bf31d64ab120794431cbf55db199a0b52ce61b0117b3a567727da
+Cloudflare 0.3.1: 57 Node tests passed; client build passed; deployed
+37da597d-fa98-4b5a-ab4b-9fa48f272e1f; GET /health confirmed 0.3.1.
+No iPhone end-to-end notification or user account login verification performed.
+Schedule mapping validated against SDK logic and synthetic regression cases.

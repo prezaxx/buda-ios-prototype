@@ -13,7 +13,14 @@ BUDA iOS 0.18.2 (build 26) — odwołane lekcje i skutek nieobecności
 
 Zainstaluj przez AltStore jako aktualizację. Otwórz Plan i odśwież dane;
 stara kopia offline może zawierać poprzednie oznaczenia.
-Nie usuwaj Budy ani dodatku powiadomień. Serwer Cloudflare pozostaje 0.3.0.
+Nie usuwaj Budy ani dodatku powiadomień. Serwer Cloudflare: 0.3.1.
+Powiadomienia: przerwa między sprawdzeniami konta wynosi teraz 1 minutę,
+zamiast 5 minut. Nadal do 2 zakresów na podejście; przy jednym aktywnym
+koncie i 2 uczniach pełny cykl to około 10 minut przy regularnym cron
+i poprawnych odpowiedziach API. To nie jest gwarancja natychmiastowego odbioru.
+Brak ciszy nocnej; osobne banery zdarzeń, pilny priorytet Web Push.
+Niedostępny odbiorca ma własne ponawianie (1–5 minut), bez utraty kolejki
+ani blokowania innych odbiorców. Odbiór na iPhonie wymaga potwierdzenia.
 Walidacja: VALIDATION-0.18.2.txt. Zgłoszenie nie zawierało surowej odpowiedzi
 konta użytkownika; poprawkę oparto na pominiętych polach i regule SDK.
 
